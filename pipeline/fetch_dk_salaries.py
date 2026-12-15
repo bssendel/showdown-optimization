@@ -46,13 +46,15 @@ def main():
             by[r.get('playerId') or r.get('displayName')].append(r)
         players = []
         for lst in by.values():
-            sal = sorted({r['salary'] for r in lst if r.get('salary')})
-            if not sal:
+            lst = sorted([r for r in lst if r.get('salary')], key=lambda r: r['salary'])
+            if not lst:
                 continue
+            sal = [r['salary'] for r in lst]
             r0 = lst[0]
             players.append(dict(name=r0.get('displayName'), team=DK2NFLVERSE.get(r0.get('teamAbbreviation'), r0.get('teamAbbreviation')),
                                 pos=r0.get('position'), flex=sal[0], cpt=sal[-1] if len(sal) > 1 else round(sal[0] * 1.5),
-                                status=r0.get('status') or ''))
+                                status=r0.get('status') or '', flex_id=lst[0].get('draftableId'),
+                                cpt_id=lst[-1].get('draftableId') if len(lst) > 1 else None))
         # prefer the main showdown group (most players / featured) if DK lists several for one game
         if gid not in out or len(players) > len(out[gid]['players']):
             out[gid] = dict(draft_group=dgid, start=g.get('StartDateEst') or g.get('StartDate'), players=players)

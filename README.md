@@ -31,6 +31,18 @@ Data is cached in `data/` (set SHOWDOWN_DATA to move it); `--refresh` re-downloa
 One-time setup: repo Settings > Pages > Source: **GitHub Actions**. Run it now from the Actions tab
 (Build and deploy projections > Run workflow).
 
+## Optimizer
+Two modes on the page, both using the same engine (`site/opt.js`, UI in `site/ui-opt.js`):
+- **Quick build**: type what you want ("20 tournament lineups, Bills stack, no kickers, max 50% Cook").
+  A built-in parser turns it into settings and shows what it understood; no API key.
+- **Optimizer**: lineup count, objective (simulated 90th-percentile lineup score, median, ceiling, or a blend),
+  randomness, min unique players, global and per-player min/max exposure, salary range, max per team,
+  captain positions, QB-stack and no-opposing-DST rules, team rules, locks (any/CPT/FLEX), excludes and
+  your own projections.
+The engine enumerates every valid 1 CPT + 5 FLEX lineup with branch-and-bound, keeps the best 5,000, scores
+them against 2,500 correlated game sims (`site/sims/*.json`, written by the build), then picks lineups
+greedily under exposure and uniqueness limits. "Copy DK upload CSV" gives DraftKings' bulk upload format.
+
 ## Salaries
 On the page, "Load DK salaries" takes the DraftKings showdown CSV export and adds salary and
 points per $1K for the selected slot. Nothing is uploaded; it stays in your browser.
