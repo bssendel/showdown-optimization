@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Showdown projections</title>
-<meta name="claude:search" content="NFL single-game showdown DFS projections for each primetime and standalone game. Pick a game, switch between Captain and Flex, sort players by median, ceiling or value, and load a DraftKings salary file to get points per $1K. A ruled stone-and-black table with a matchup strip of implied team totals.">
+<meta name="claude:search" content="NFL single-game showdown DFS projections for each primetime and standalone game. Pick a game, switch between Captain and Flex, and sort players by median, ceiling or points per $1K using preloaded DraftKings salaries, or load a salary file. A ruled stone-and-black table with a matchup strip of implied team totals.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
@@ -72,7 +72,7 @@ tr:hover td{background:light-dark(#f4f2ee,#2a2622)}
 <div class="seg" role="group" aria-label="Slot"><button id="b-flex" aria-pressed="true">Flex</button><button id="b-cpt" aria-pressed="false">Captain 1.5×</button></div>
 <select id="pos" aria-label="Position"><option value="">All positions</option><option>QB</option><option>RB</option><option>WR</option><option>TE</option><option>K</option><option>DST</option></select>
 <input type="search" id="q" placeholder="Search player or team" aria-label="Search">
-<label class="file">Load DK salaries<input type="file" id="sal" accept=".csv,text/csv"></label>
+<label class="file">Load salary CSV<input type="file" id="sal" accept=".csv,text/csv"></label>
 <button class="plain" id="copy">Copy CSV</button>
 </div>
 <div class="scroll"><table id="tbl"><thead><tr id="hd"></tr></thead><tbody id="bd"></tbody></table></div>
@@ -88,7 +88,7 @@ tr:hover td{background:light-dark(#f4f2ee,#2a2622)}
 const $=s=>document.getElementById(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const f1=v=>v==null||isNaN(v)?'':Number(v).toFixed(1);
-let D=null,game='',slot='flex',sortKey='med',asc=false,sal={};
+let D=null,game='',slot='flex',sortKey='med',asc=false,SAL={};
 const cols=[
  ['player','Player',r=>esc(r.player)],['pos','Pos',r=>`<span class="pos">${esc(r.pos)}</span>`],['team','Team',r=>esc(r.team)],
  ['med','Median',r=>f1(r.med),'n'],['ceil','Ceiling',r=>f1(r.ceil),'ceil'],['mean','Mean',r=>f1(r.mean)],['p20','Hit 20+',r=>r.p20==null?'':Math.round(r.p20*100)+'%'],
@@ -104,12 +104,13 @@ const norm=s=>String(s).toLowerCase().replace(/[^a-z]/g,'').replace(/(jr|sr|ii|i
 function rows(){
  const m=slot==='cpt'?1.5:1,q=$('q').value.trim().toLowerCase(),pos=$('pos').value;
  return D.players.filter(p=>p.game_id===game&&(!pos||p.pos===pos)&&(!q||(p.player+' '+p.team).toLowerCase().includes(q))).map(p=>{
-  const key=p.pos==='DST'?norm(p.team)+'dst':norm(p.player),s=sal[slot]?.[key]||sal[slot]?.[p.pos==='DST'?norm(p.team):'']||null;
-  const r={...p,med:p.flex_median*m,ceil:p.flex_ceiling*m,mean:p.flex_mean*m,p20:slot==='cpt'?null:p.p_20plus,line:line(p),flag:p.flag||'',salary:s};
+  const g=SAL[game]||{},key=p.pos==='DST'?norm(p.team)+'dst':norm(p.player),e=g[key],s=e?e[slot]:null;
+  const fl=[p.flag,e&&e.status&&e.status!=='None'?'DK: '+e.status:''].filter(Boolean).join('; ');
+  const r={...p,med:p.flex_median*m,ceil:p.flex_ceiling*m,mean:p.flex_mean*m,p20:slot==='cpt'?null:p.p_20plus,line:line(p),flag:fl,salary:s};
   r.vmed=s?r.med/(s/1000):null;r.vceil=s?r.ceil/(s/1000):null;return r});
 }
 function draw(){
- const shown=cols.filter(c=>!['salary','vmed','vceil'].includes(c[0])||Object.keys(sal).length);
+ const shown=cols.filter(c=>!['salary','vmed','vceil'].includes(c[0])||Object.keys(SAL[game]||{}).length);
  $('hd').innerHTML=shown.map(c=>`<th tabindex="0" data-k="${c[0]}"${c[0]===sortKey?` aria-sort="${asc?'ascending':'descending'}"`:''}>${c[1]}</th>`).join('');
  const R=rows().sort((a,b)=>{const x=a[sortKey],y=b[sortKey];if(x==null)return 1;if(y==null)return -1;return (typeof x==='string'?x.localeCompare(y):x-y)*(asc?1:-1)});
  $('bd').innerHTML=R.map(r=>'<tr>'+shown.map(c=>`<td class="${c[3]||''}">${c[2](r)}</td>`).join('')+'</tr>').join('');
@@ -121,7 +122,9 @@ function head(){
  const fav=g.spread_home>0?`${g.home} −${g.spread_home}`:g.spread_home<0?`${g.away} −${-g.spread_home}`:'Pick';
  $('match').innerHTML=side(g.away,g.implied_away,g.implied_home)+side(g.home,g.implied_home,g.implied_away)+`<div class="meta">${esc(g.gameday)} · Total ${f1(g.total)} · ${esc(fav)}</div>`;
 }
-function route(){const h=location.hash.slice(1);game=D.games.some(g=>g.game_id===h)?h:D.games[0].game_id;head();draw()}
+function route(){const h=location.hash.slice(1);game=D.games.some(g=>g.game_id===h)?h:D.games[0].game_id;
+ const has=Object.keys(SAL[game]||{}).length;sortKey=has&&sortKey==='med'?'vmed':(!has&&sortKey.startsWith('v')?'med':sortKey);
+ $('hint').textContent=has?(SAL[game].__src||'DraftKings salaries loaded.')+' Load a CSV to override.':'No DraftKings salaries posted for this game yet. Load the showdown salary CSV to add points per $1K.';head();draw()}
 $('b-flex').onclick=()=>{slot='flex';$('b-flex').setAttribute('aria-pressed',true);$('b-cpt').setAttribute('aria-pressed',false);draw()};
 $('b-cpt').onclick=()=>{slot='cpt';$('b-cpt').setAttribute('aria-pressed',true);$('b-flex').setAttribute('aria-pressed',false);draw()};
 $('q').oninput=draw;$('pos').onchange=draw;
@@ -131,18 +134,21 @@ $('hd').onkeydown=e=>{const t=e.target.closest('th');if(t&&(e.key==='Enter'||e.k
 function parseCSV(t){const out=[];let row=[],cur='',q=false;for(let i=0;i<t.length;i++){const c=t[i];if(q){if(c=='"'){if(t[i+1]=='"'){cur+='"';i++}else q=false}else cur+=c}else if(c=='"')q=true;else if(c==','){row.push(cur);cur=''}else if(c=='\n'||c=='\r'){if(c=='\r'&&t[i+1]=='\n')i++;row.push(cur);out.push(row);row=[];cur=''}else cur+=c}if(cur||row.length){row.push(cur);out.push(row)}return out}
 $('sal').onchange=async e=>{
  const f=e.target.files[0];if(!f)return;const R=parseCSV(await f.text());const h=R.shift().map(s=>s.trim().toLowerCase());
- const iN=h.indexOf('name'),iP=h.indexOf('roster position'),iS=h.indexOf('salary'),iPos=h.indexOf('position');
+ const iN=h.indexOf('name'),iP=h.indexOf('roster position'),iS=h.indexOf('salary'),iPos=h.indexOf('position'),iT=h.indexOf('teamabbrev');
  if(iN<0||iP<0||iS<0){$('hint').textContent='That file has no Name, Roster Position and Salary columns. Use the DraftKings showdown export.';return}
- sal={cpt:{},flex:{}};let n=0;
+ const g={};let n=0;const T={LAR:'LA',JAC:'JAX',WSH:'WAS'};
  for(const r of R){if(!r[iN])continue;const s=+r[iS];if(!s)continue;const slotK=/cpt|captain/i.test(r[iP])?'cpt':'flex';
-  let k=norm(r[iN]);if(iPos>=0&&/dst/i.test(r[iPos]))k=norm(r[iN].split(' ').pop())+'dst';sal[slotK][k]=s;n++}
- $('hint').textContent=`Loaded ${n} salaries from ${f.name}. Players without a match show no value.`;sortKey='vmed';asc=false;draw()};
+  let k=norm(r[iN]);if(iPos>=0&&/dst/i.test(r[iPos])&&iT>=0)k=norm(T[r[iT]]||r[iT])+'dst';(g[k]=g[k]||{})[slotK]=s;n++}
+ g.__src=`Loaded ${n} salaries from ${f.name}.`;SAL[game]=g;$('hint').textContent=g.__src+' Players without a match show no value.';sortKey='vmed';asc=false;draw()};
 $('copy').onclick=async()=>{
  const R=rows(),h=['player','pos','team','opp','slot','median','ceiling','mean','salary','median_per_1k','ceiling_per_1k','check'];
  const c=v=>{v=String(v??'');return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
  const txt=[h.join(',')].concat(R.map(r=>[r.player,r.pos,r.team,r.opp,slot,f1(r.med),f1(r.ceil),f1(r.mean),r.salary||'',f1(r.vmed),f1(r.vceil),r.flag].map(c).join(','))).join('\n');
  try{await navigator.clipboard.writeText(txt);$('copy').textContent='Copied'}catch(_){$('copy').textContent='Copy blocked'}setTimeout(()=>$('copy').textContent='Copy CSV',1600)};
-fetch('projections.json').then(r=>r.json()).then(j=>{D=j;
+const loadSal=fetch('salaries.json').then(r=>r.ok?r.json():{}).catch(()=>({}));
+fetch('projections.json').then(r=>r.json()).then(async j=>{D=j;
+ const S=await loadSal;for(const [gid,v] of Object.entries(S||{})){const g={};for(const p of v.players||[]){const k=p.pos==='DST'?norm(p.team)+'dst':norm(p.name);g[k]={cpt:p.cpt,flex:p.flex,status:p.status}}
+  g.__src=`DraftKings salaries preloaded (draft group ${v.draft_group}).`;SAL[gid]=g}
  $('stamp').textContent=`DraftKings scoring. Median and ${j.ceiling_pct}th-percentile ceiling from ${j.sims.toLocaleString()} simulations of each game. Stats through week ${j.data_through_week}; built ${j.generated}.`;
  addEventListener('hashchange',route);route()}).catch(()=>{$('stamp').textContent='Could not load projections.json.'});
 }
