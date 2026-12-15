@@ -4,7 +4,7 @@ Uses DK's public lobby + draftables JSON (no login). Writes site/salaries.json:
 {game_id: {"draft_group": id, "start": iso, "players": [{name, team, pos, cpt, flex, status}]}}
 Never fails the build: on any error it logs and leaves salaries.json empty or unchanged.
 """
-import json, os, sys, urllib.request, collections
+import json, os, re, sys, urllib.request, collections
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SITE = os.path.join(ROOT, 'site')
@@ -12,6 +12,9 @@ UA = {'User-Agent': 'Mozilla/5.0 (showdown-projections)', 'Accept': 'application
 LOBBY = 'https://www.draftkings.com/lobby/getcontests?sport=NFL'
 DRAFTABLES = 'https://api.draftkings.com/draftgroups/v1/draftgroups/{}/draftables'
 DK2NFLVERSE = {'LAR': 'LA', 'JAC': 'JAX', 'WSH': 'WAS', 'LVR': 'LV'}
+
+def norm(s):  # same rule as the page's norm()
+    return re.sub(r'(jr|sr|ii|iii|iv)$', '', re.sub(r'[^a-z]', '', str(s).lower()))
 
 def get(url):
     with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=30) as r:
@@ -55,6 +58,11 @@ def main():
             out[gid] = dict(draft_group=dgid, start=g.get('StartDateEst') or g.get('StartDate'), players=players)
             print(f'{gid}: draft group {dgid}, {len(players)} players')
     json.dump(out, open(os.path.join(SITE, 'salaries.json'), 'w'))
+    for gid, v in out.items():  # report projected players with no DK salary match
+        keys = {norm(p['team']) + 'dst' if p['pos'] == 'DST' else norm(p['name']) for p in v['players']}
+        miss = [p['player'] for p in proj['players'] if p['game_id'] == gid and
+                (norm(p['team']) + 'dst' if p['pos'] == 'DST' else norm(p['player'])) not in keys]
+        print(f'{gid}: unmatched projections: {miss or "none"}')
     missing = [gid for gid in want.values() if gid not in out]
     if missing:
         print('no DK showdown salaries yet for:', ', '.join(missing))
