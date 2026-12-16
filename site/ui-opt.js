@@ -98,7 +98,7 @@ const fmtSp = v => v > 0 ? '+' + v : v < 0 ? '−' + (-v) : 'PK';
 function live(withHit) {
   if (!sims || simsFor !== SD.game()) return null;
   const g = SD.D().games.find(x => x.game_id === SD.game());
-  const sc = { total: Q.total, side: Q.side, flow: Q.flow, hit: withHit ? Q.hit : '', fades: Q.fades };
+  const sc = { total: Q.total, side: Q.side, flow: Q.flow, hit: withHit ? Q.hit : '', fades: Q.fades, qbs: qbs() };
   if (!sc.total && !sc.side && !sc.flow && !sc.hit && !sc.fades.length) return null;
   const cs = OPT.condition(sims, sc, g);
   return cs && cs.n >= 100 ? { cs, st: OPT.playerStats(cs) } : { cs, st: null };
@@ -120,7 +120,7 @@ function renderQuick() {
   <ol class="qs">
    <li><h3>Lean on the total</h3><div class="picks">${opt('total', 'over', 'Over ' + g.total, 'Points for both sides')}${opt('total', 'under', 'Under ' + g.total, 'Defenses, kickers, the run game')}</div></li>
    <li><h3>Which side of the spread do you like?</h3><div class="picks">${opt('side', g.away, g.away + ' ' + fmtSp(awaySp), g.implied_away + ' implied')}${opt('side', g.home, g.home + ' ' + fmtSp(homeSp), g.implied_home + ' implied')}</div></li>
-   <li><h3>How does the game play out?</h3><div class="picks">${opt('flow', 'shootout', 'Shootout', 'Both offenses get to their number')}${opt('flow', 'grind', 'Grind', 'Neither offense runs away with it')}</div></li>
+   <li><h3>How does the game play out?</h3><div class="picks">${opt('flow', 'shootout', 'Shootout', 'Points everywhere, led by the passing game and pass-catching backs')}${opt('flow', 'grind', 'Grind', 'Points are scarce: a kicker or defense in every lineup, built for floor')}</div></li>
    <li><h3>Pick your favorite pass catcher</h3>
     <div class="cgrid">${catchers.map(p => `<button type="button" class="pick cap" data-k="hit" data-v="${esc(p.pid)}" aria-pressed="${Q.hit === p.pid}"><b>${esc(p.name)}</b><span>${esc(p.pos)} ${esc(p.team)} · ${money(p.flex)}</span>${line(L0, p, 1)}</button>`).join('')}</div></li>
    <li><h3>Any fades in the upper salary tier? <span class="sub">(pick 1 or 2, or none)</span></h3>
@@ -133,7 +133,7 @@ function renderQuick() {
     <label class="nin">Or any number, 5 to 150<input id="q-n" type="number" min="5" max="150" inputmode="numeric" value="${esc(Q.n)}"></label></div></li>
   </ol>
   <div class="ctl"><button class="go" id="q-go" type="button"${ready() && (!L1 || L1.st) ? '' : ' disabled'}>${Q.n ? `Build my ${+Q.n} lineups` : 'Build my lineups'}</button>
-  <span class="sub" id="q-need">${ready() ? 'Built only from the simulated games that match your picks, using the projections on the right. Your pass catcher is in at least 60% of lineups, your fades in at most 15%, and each captain leads about a third.' : `Answer all seven to build (${missing().join(', ')} left).`}</span></div>
+  <span class="sub" id="q-need">${ready() ? 'Built only from the simulated games that match your picks, using the projections on the right. Your pass catcher is in at least 60% of lineups, your fades in at most 15%, and each captain leads about a third.' + (Q.flow === 'grind' ? ' Grind: every lineup has a kicker or defense and is ranked by its simulated median, not its ceiling.' : '') : `Answer all seven to build (${missing().join(', ')} left).`}</span></div>
   </div><aside class="live" id="q-live">${livePanel(g, L1)}</aside></div>
   <div id="q-said"></div>`;
 }
@@ -154,10 +154,13 @@ function livePanel(g, L) {
 const missing = () => [['total', 'total'], ['side', 'spread'], ['flow', 'game flow'], ['hit', 'pass catcher']].filter(([k]) => !Q[k]).map(([, t]) => t)
   .concat(Q.fadeDone ? [] : ['fades'], Q.cpts.length === 3 ? [] : ['captains'], Q.n ? [] : ['lineup count']);
 const ready = () => !missing().length;
+// each team's main quarterback (highest projection) for the shootout definition
+function qbs() { const out = []; for (const t of new Set(P.map(p => p.team))) { const q = P.filter(p => p.team === t && p.pos === 'QB').sort((a, b) => b.med - a.med)[0]; if (q) out.push(q.pid); } return out; }
 function quickSettings() {
   const S2 = Object.assign(OPT.defaults(), { n: Math.max(5, Math.min(150, +Q.n || 20)), objective: 'sim', randomness: 10, minUnique: 2, maxExpAll: 0.75,
-    script: { total: Q.total, side: Q.side, flow: Q.flow, hit: Q.hit, fades: Q.fades.slice() }, cptOnly: Q.cpts.slice(), cptMax: {}, minExp: {}, maxExp: {} });
-  for (const pid of Q.fades) S2.maxExp[pid] = 0.15; // "not much of": at most 15% of lineups
+    script: { total: Q.total, side: Q.side, flow: Q.flow, hit: Q.hit, fades: Q.fades.slice(), qbs: qbs() }, cptOnly: Q.cpts.slice(), cptMax: {}, minExp: {}, maxExp: {} });
+  for (const pid of Q.fades) S2.maxExp[pid] = 0.15;
+  if (Q.flow === 'grind') { S2.objective = 'simmed'; S2.groups = [{ pos: ['K', 'DST'], min: 1 }]; } // floor + at least one K or DST // "not much of": at most 15% of lineups
   for (const pid of Q.cpts) S2.cptMax[pid] = 0.4;
   S2.minExp[Q.hit] = 0.6;
   return S2;
@@ -184,7 +187,7 @@ function quickClick(e) {
 }
 
 // ---------------------------------------------------------------- optimizer (advanced)
-const OBJ = [['sim', 'Simulated ceiling (tournaments)'], ['median', 'Median (cash games)'], ['ceiling', 'Sum of ceilings'], ['blend', 'Blend median and ceiling']];
+const OBJ = [['sim', 'Simulated ceiling (tournaments)'], ['simmed', 'Simulated median (floor)'], ['median', 'Median (cash games)'], ['ceiling', 'Sum of ceilings'], ['blend', 'Blend median and ceiling']];
 function renderAdv() {
   if (!S) return;
   const teams = [...new Set(P.map(p => p.team))], g = SD.D().games.find(x => x.game_id === SD.game());
@@ -212,7 +215,7 @@ function renderAdv() {
   </fieldset>
   ${S.cptOnly.length ? `<fieldset><legend>Captain pool</legend><div>${S.cptOnly.map(pid => esc((P.find(p => p.pid === pid) || {}).name || pid)).join(', ')}</div><button type="button" class="plain" id="o-cclr">Allow any captain</button></fieldset>` : ''}
   <fieldset class="wide"><legend>Team rules</legend>
-   <div id="o-groups">${S.groups.map((g, i) => `<span class="chip">${esc(g.min != null ? 'At least ' + g.min : 'At most ' + g.max)} from ${esc(g.team)}${g.pos ? ' ' + esc(g.pos.join('/')) : ''} <button type="button" data-delg="${i}" aria-label="Remove rule">×</button></span>`).join('') || '<span class="sub">None</span>'}</div>
+   <div id="o-groups">${S.groups.map((g, i) => `<span class="chip">${esc(g.min != null ? 'At least ' + g.min : 'At most ' + g.max)} ${g.team ? 'from ' + esc(g.team) : ''}${g.pos ? ' ' + esc(g.pos.join('/')) : ''} <button type="button" data-delg="${i}" aria-label="Remove rule">×</button></span>`).join('') || '<span class="sub">None</span>'}</div>
    <div class="row"><select id="g-kind"><option value="min">At least</option><option value="max">At most</option></select>
    <select id="g-k">${[1, 2, 3, 4, 5].map(k => `<option${k === 3 ? ' selected' : ''}>${k}</option>`).join('')}</select>
    <select id="g-team">${teams.map(t => `<option>${esc(t)}</option>`).join('')}</select>
@@ -233,7 +236,7 @@ function readAdv(e) {
   const map = { 'o-n': () => S.n = Math.max(1, Math.min(150, num(v, 20))), 'o-obj': () => { S.objective = v; $('o-bl-w').hidden = v !== 'blend'; },
     'o-bl': () => S.blend = num(v, 50) / 100, 'o-rnd': () => S.randomness = num(v, 0), 'o-uni': () => S.minUnique = num(v, 1),
     'o-exp': () => S.maxExpAll = num(v, 100) / 100, 'o-mins': () => S.minSal = num(v, 0), 'o-maxs': () => S.maxSal = num(v, 50000),
-    'o-mpt': () => S.maxPerTeam = +v, 'o-tot': () => S.script.total = v, 'o-side': () => S.script.side = v, 'o-flow': () => S.script.flow = v, 'o-hit': () => S.script.hit = v, 'o-qbs': () => S.qbStack = t.checked, 'o-dst': () => S.noOppDst = t.checked };
+    'o-mpt': () => S.maxPerTeam = +v, 'o-tot': () => S.script.total = v, 'o-side': () => S.script.side = v, 'o-flow': () => { S.script.flow = v; S.script.qbs = qbs(); }, 'o-hit': () => S.script.hit = v, 'o-qbs': () => S.qbStack = t.checked, 'o-dst': () => S.noOppDst = t.checked };
   if (map[t.id]) map[t.id]();
   else if (t.dataset.cpos) S.cptPos[t.dataset.cpos] = t.checked;
   else if (t.dataset.f) {

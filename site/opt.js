@@ -21,6 +21,7 @@ function base(p, S) {
   if (S.objective === 'median') return p.med;
   if (S.objective === 'ceiling') return p.ceil;
   if (S.objective === 'blend') return p.med + (p.ceil - p.med) * S.blend;
+  if (S.objective === 'simmed') return p.med;
   return p.med + (p.ceil - p.med) * 0.6;
 }
 
@@ -113,7 +114,7 @@ function scoreAll(cands, S, sims) {
     L.sal = L.c.cpt + L.F.reduce((a, p) => a + p.flex, 0);
     L.med = 1.5 * L.c.med + L.F.reduce((a, p) => a + p.med, 0);
     L.ceil = 1.5 * L.c.ceil + L.F.reduce((a, p) => a + p.ceil, 0);
-    if (S.objective === 'sim' && sims) { const r = simScores(L, sims, 1000); L.score = r ? r.p90 : L.s; }
+    if ((S.objective === 'sim' || S.objective === 'simmed') && sims) { const r = simScores(L, sims, 1000); L.score = r ? (S.objective === 'simmed' ? r.med : r.p90) : L.s; }
     else L.score = L.s;
   }
   return cands;
@@ -125,6 +126,8 @@ function condition(sims, script, game) {
   const fades = (script && script.fades || []).filter(pid => sims && sims.row[pid] != null);
   if (!sims || !sims.home || !script || (!script.total && !script.side && !script.flow && !script.hit && !fades.length)) return null;
   const keep = [];
+  const med = pid => { const o = sims.row[pid] * sims.n, v = Array.from(sims.a.subarray(o, o + sims.n)).sort((x, y) => x - y); return [o, v[Math.floor(sims.n / 2)]]; };
+  const qr = script.flow === 'shootout' ? (script.qbs || []).filter(pid => sims.row[pid] != null).map(med) : [];
   // fades: the user's bust calls = games where each faded player finishes below his own median
   const fr = fades.map(pid => { const o = sims.row[pid] * sims.n, v = Array.from(sims.a.subarray(o, o + sims.n)).sort((x, y) => x - y); return [o, v[Math.floor(sims.n / 2)]]; });
   // hit: a player's good games = at or above his own median across all sims
@@ -139,9 +142,10 @@ function condition(sims, script, game) {
     if (script.total === 'under' && !(tot < game.total)) continue;
     if (script.side === game.home && !(mar > game.spread_home)) continue;
     if (script.side === game.away && !(mar < game.spread_home)) continue;
-    // shootout: both offenses get to their number (within 3); grind: neither runs much past it
-    if (script.flow === 'shootout' && !(h >= game.implied_home - 3 && a >= game.implied_away - 3)) continue;
-    if (script.flow === 'grind' && !(h <= game.implied_home + 3 && a <= game.implied_away + 3)) continue;
+    // shootout: the game goes over and both quarterbacks reach their median (passing-led scoring)
+    if (script.flow === 'shootout' && (!(tot > game.total) || qr.some(([o, m]) => !(sims.a[o + i] >= m)))) continue;
+    // grind: points are scarce, the game stays under and neither offense runs past its number
+    if (script.flow === 'grind' && !(tot < game.total && h <= game.implied_home + 3 && a <= game.implied_away + 3)) continue;
     if (hr != null && !(sims.a[hr + i] >= hmed)) continue;
     if (fr.some(([o, m]) => !(sims.a[o + i] < m))) continue;
     keep.push(i);
