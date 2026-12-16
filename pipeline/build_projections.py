@@ -285,7 +285,7 @@ def main():
     ap.add_argument('--seed', type=int, default=7)
     ap.add_argument('--asof-week', type=int, default=0, help='backtest: project week N with data before it')
     ap.add_argument('--out', default=OUT)
-    ap.add_argument('--export-sims', type=int, default=4000, help='sim draws per player saved for the optimizer')
+    ap.add_argument('--export-sims', type=int, default=8000, help='sim draws per player saved for the optimizer')
     a = ap.parse_args()
     rng = np.random.default_rng(a.seed)
     pbp, games, ros, inj, snaps, players = load(a.season, a.refresh)

@@ -11,7 +11,7 @@ function defaults() {
   return { n: 20, objective: 'sim', blend: 0.5, randomness: 0, minUnique: 1, maxExpAll: 1, minSal: 0, maxSal: CAP,
     maxPerTeam: 5, cptPos: { QB: true, RB: true, WR: true, TE: true, K: true, DST: true },
     qbStack: false, noOppDst: false, locks: {}, excl: {}, minExp: {}, maxExp: {}, proj: {}, groups: [],
-    cptOnly: [], cptMax: {}, script: { total: '', side: '' } };
+    cptOnly: [], cptMax: {}, script: { total: '', side: '', flow: '', hit: '' } };
 }
 
 // value a player contributes in a slot under the objective's linear proxy
@@ -122,14 +122,24 @@ function scoreAll(cands, S, sims) {
 // Keep only the simulated games that match the user's game-script picks.
 // script.total: 'over'|'under' vs the Vegas total; script.side: team abbr that covers the spread.
 function condition(sims, script, game) {
-  if (!sims || !sims.home || !script || (!script.total && !script.side)) return null;
+  if (!sims || !sims.home || !script || (!script.total && !script.side && !script.flow && !script.hit)) return null;
   const keep = [];
+  // hit: a player's good games = at or above his own median across all sims
+  let hr = null, hmed = 0;
+  if (script.hit && sims.row[script.hit] != null) {
+    hr = sims.row[script.hit] * sims.n;
+    const v = Array.from(sims.a.subarray(hr, hr + sims.n)).sort((x, y) => x - y); hmed = v[Math.floor(sims.n / 2)];
+  }
   for (let i = 0; i < sims.n; i++) {
     const h = sims.home[i], a = sims.away[i], tot = h + a, mar = h - a; // home margin
     if (script.total === 'over' && !(tot > game.total)) continue;
     if (script.total === 'under' && !(tot < game.total)) continue;
     if (script.side === game.home && !(mar > game.spread_home)) continue;
     if (script.side === game.away && !(mar < game.spread_home)) continue;
+    // shootout: both offenses get to their number (within 3); grind: neither runs much past it
+    if (script.flow === 'shootout' && !(h >= game.implied_home - 3 && a >= game.implied_away - 3)) continue;
+    if (script.flow === 'grind' && !(h <= game.implied_home + 3 && a <= game.implied_away + 3)) continue;
+    if (hr != null && !(sims.a[hr + i] >= hmed)) continue;
     keep.push(i);
   }
   const P = sims.a.length / sims.n, a = new Int16Array(P * keep.length);
@@ -152,7 +162,7 @@ function optimize(P, S, sims, seed, game) {
   let scriptNote = '';
   const cs = condition(sims, S.script, game);
   if (cs) {
-    if (cs.n < 100) return { lineups: [], msg: 'Too few simulated games match those picks. Loosen the game script.' };
+    if (cs.n < 100) return { lineups: [], msg: `Only ${cs.n} of the simulated games match all of those picks, too few to build from. Those picks mostly contradict each other (for example Under with Shootout); change one and build again.` };
     const st = playerStats(cs);
     P = P.map(p => st[p.pid] ? { ...p, med: st[p.pid].med, ceil: st[p.pid].ceil } : p);
     sims = cs; scriptNote = ` Built from the ${Math.round(cs.share * 100)}% of simulated games that match your picks; medians and ceilings shown are for those games.`;

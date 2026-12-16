@@ -36,7 +36,8 @@ function onGame() {
   const none = priced < 6;
   for (const id of ['q-none', 'a-none']) $(id).hidden = !none;
   for (const id of ['q-body', 'a-body']) $(id).hidden = none;
-  Q = Object.assign({ total: '', side: '', cpts: [] }, store.get('sd-q-' + g) || {});
+  Q = Object.assign({ total: '', side: '', flow: '', hit: '', cpts: [] }, store.get('sd-q-' + g) || {});
+  if (Q.hit && !P.some(p => p.pid === Q.hit)) Q.hit = '';
   Q.cpts = Q.cpts.filter(pid => P.some(p => p.pid === pid && p.flex >= 5000));
   renderAdv(); if (!none) renderQuick(); $('results').innerHTML = '';
   loadSims(g);
@@ -83,7 +84,7 @@ async function run(settings, btn) {
 }
 
 // ---------------------------------------------------------------- quick build (guided questions)
-let Q = { total: '', side: '', cpts: [] };
+let Q = { total: '', side: '', flow: '', hit: '', cpts: [] };
 const fmtSp = v => v > 0 ? '+' + v : v < 0 ? '−' + (-v) : 'PK';
 function renderQuick() {
   const g = SD.D().games.find(x => x.game_id === SD.game());
@@ -94,17 +95,22 @@ function renderQuick() {
   <ol class="qs">
    <li><h3>Lean on the total</h3><div class="picks">${opt('total', 'over', 'Over ' + g.total, 'Points for both sides')}${opt('total', 'under', 'Under ' + g.total, 'Defenses, kickers, the run game')}</div></li>
    <li><h3>Which side of the spread do you like?</h3><div class="picks">${opt('side', g.away, g.away + ' ' + fmtSp(awaySp), g.implied_away + ' implied')}${opt('side', g.home, g.home + ' ' + fmtSp(homeSp), g.implied_home + ' implied')}</div></li>
+   <li><h3>How does the game play out?</h3><div class="picks">${opt('flow', 'shootout', 'Shootout', 'Both offenses get to their number')}${opt('flow', 'grind', 'Grind', 'Neither offense runs away with it')}</div></li>
+   <li><h3>Pick your favorite pass catcher</h3>
+    <div class="cgrid">${P.filter(p => /WR|TE/.test(p.pos) && p.med >= 2 && !/^(O|OUT|IR|D)$/i.test(p.status || '')).sort((a, b) => b.flex - a.flex).map(p => `<button type="button" class="pick cap" data-k="hit" data-v="${esc(p.pid)}" aria-pressed="${Q.hit === p.pid}"><b>${esc(p.name)}</b><span>${esc(p.pos)} ${esc(p.team)} · ${money(p.flex)}</span><span>Median ${f1(p.med)} · ceiling ${f1(p.ceil)}</span></button>`).join('')}</div></li>
    <li><h3>Pick your 3 favorite captains <span class="sub">(${Q.cpts.length} of 3, $5,000+ salary)</span></h3>
     <div class="cgrid">${pool.map(p => `<button type="button" class="cap" data-pid="${esc(p.pid)}" aria-pressed="${Q.cpts.includes(p.pid)}"><b>${esc(p.name)}</b><span>${esc(p.pos)} ${esc(p.team)} · CPT ${money(p.cpt)}</span><span>Median ${f1(p.med * 1.5)} · ceiling ${f1(p.ceil * 1.5)}</span></button>`).join('')}</div></li>
   </ol>
-  <div class="ctl"><button class="go" id="q-go" type="button"${Q.total && Q.side && Q.cpts.length === 3 ? '' : ' disabled'}>Build 50 lineups</button>
-  <span class="sub" id="q-need">${Q.total && Q.side && Q.cpts.length === 3 ? 'Lineups come only from simulated games where your total and spread picks hit, and each captain leads about a third of them.' : 'Answer all three to build.'}</span></div>
+  <div class="ctl"><button class="go" id="q-go" type="button"${ready() ? '' : ' disabled'}>Build 100 lineups</button>
+  <span class="sub" id="q-need">${ready() ? 'Lineups come only from simulated games where your total, spread and game-script picks hit and your pass catcher beats his median. He is in at least 60% of lineups, and each captain leads about a third.' : 'Answer all five to build.'}</span></div>
   <div id="q-said"></div>`;
 }
+const ready = () => Q.total && Q.side && Q.flow && Q.hit && Q.cpts.length === 3;
 function quickSettings() {
-  const S2 = Object.assign(OPT.defaults(), { n: 50, objective: 'sim', randomness: 10, minUnique: 2, maxExpAll: 0.75,
-    script: { total: Q.total, side: Q.side }, cptOnly: Q.cpts.slice(), cptMax: {} });
+  const S2 = Object.assign(OPT.defaults(), { n: 100, objective: 'sim', randomness: 10, minUnique: 2, maxExpAll: 0.75,
+    script: { total: Q.total, side: Q.side, flow: Q.flow, hit: Q.hit }, cptOnly: Q.cpts.slice(), cptMax: {}, minExp: {} });
   for (const pid of Q.cpts) S2.cptMax[pid] = 0.4;
+  S2.minExp[Q.hit] = 0.6;
   return S2;
 }
 function quick() {
@@ -127,7 +133,7 @@ const OBJ = [['sim', 'Simulated ceiling (tournaments)'], ['median', 'Median (cas
 function renderAdv() {
   if (!S) return;
   const teams = [...new Set(P.map(p => p.team))], g = SD.D().games.find(x => x.game_id === SD.game());
-  S.script = S.script || { total: '', side: '' }; S.cptOnly = S.cptOnly || []; S.cptMax = S.cptMax || {};
+  S.script = Object.assign({ total: '', side: '', flow: '', hit: '' }, S.script || {}); S.cptOnly = S.cptOnly || []; S.cptMax = S.cptMax || {};
   $('a-set').innerHTML = `
   <label>Lineups<input id="o-n" type="number" min="1" max="150" value="${S.n}"></label>
   <label>Optimize for<select id="o-obj">${OBJ.map(([v, t]) => `<option value="${v}"${S.objective === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
@@ -145,6 +151,8 @@ function renderAdv() {
   </fieldset>
   <fieldset><legend>Game script</legend>
    <label>Total<select id="o-tot"><option value="">Any</option><option value="over"${S.script.total === 'over' ? ' selected' : ''}>Over ${g.total}</option><option value="under"${S.script.total === 'under' ? ' selected' : ''}>Under ${g.total}</option></select></label>
+   <label>Game flow<select id="o-flow"><option value="">Any</option><option value="shootout"${S.script.flow === 'shootout' ? ' selected' : ''}>Shootout</option><option value="grind"${S.script.flow === 'grind' ? ' selected' : ''}>Grind</option></select></label>
+   <label>Big game from<select id="o-hit"><option value="">Anyone</option>${P.filter(p => p.flex && p.pos !== 'DST' && p.pos !== 'K').sort((a, b) => b.flex - a.flex).map(p => `<option value="${esc(p.pid)}"${S.script.hit === p.pid ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>
    <label>Covers the spread<select id="o-side"><option value="">Any</option>${[g.away, g.home].map(t => `<option${S.script.side === t ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></label>
   </fieldset>
   ${S.cptOnly.length ? `<fieldset><legend>Captain pool</legend><div>${S.cptOnly.map(pid => esc((P.find(p => p.pid === pid) || {}).name || pid)).join(', ')}</div><button type="button" class="plain" id="o-cclr">Allow any captain</button></fieldset>` : ''}
@@ -170,7 +178,7 @@ function readAdv(e) {
   const map = { 'o-n': () => S.n = Math.max(1, Math.min(150, num(v, 20))), 'o-obj': () => { S.objective = v; $('o-bl-w').hidden = v !== 'blend'; },
     'o-bl': () => S.blend = num(v, 50) / 100, 'o-rnd': () => S.randomness = num(v, 0), 'o-uni': () => S.minUnique = num(v, 1),
     'o-exp': () => S.maxExpAll = num(v, 100) / 100, 'o-mins': () => S.minSal = num(v, 0), 'o-maxs': () => S.maxSal = num(v, 50000),
-    'o-mpt': () => S.maxPerTeam = +v, 'o-tot': () => S.script.total = v, 'o-side': () => S.script.side = v, 'o-qbs': () => S.qbStack = t.checked, 'o-dst': () => S.noOppDst = t.checked };
+    'o-mpt': () => S.maxPerTeam = +v, 'o-tot': () => S.script.total = v, 'o-side': () => S.script.side = v, 'o-flow': () => S.script.flow = v, 'o-hit': () => S.script.hit = v, 'o-qbs': () => S.qbStack = t.checked, 'o-dst': () => S.noOppDst = t.checked };
   if (map[t.id]) map[t.id]();
   else if (t.dataset.cpos) S.cptPos[t.dataset.cpos] = t.checked;
   else if (t.dataset.f) {
