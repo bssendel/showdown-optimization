@@ -41,7 +41,7 @@ Two modes on the page, both using the same engine (`site/opt.js`, UI in `site/ui
   captain capped at 40%, 10% randomness, 2+ unique players, 75% max exposure.
   Shootout = sims where the game goes over and both QBs reach their median (passing-led scoring lifts pass
   catchers and receiving backs). Grind = sims under the total with neither team more than 3 over its number; every
-  lineup gets at least one K or DST and lineups are ranked by simulated median (floor) instead of 90th percentile.
+  lineup has a K or DST, or else one RB from each team, and lineups are ranked by simulated median (floor) instead of 90th percentile.
 - **Optimizer**: lineup count, objective (simulated 90th-percentile lineup score, median, ceiling, or a blend),
   randomness, min unique players, global and per-player min/max exposure, salary range, max per team,
   game script (over/under, side that covers), captain positions, QB-stack and no-opposing-DST rules, team rules, locks (any/CPT/FLEX), excludes and

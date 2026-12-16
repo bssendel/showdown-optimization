@@ -34,6 +34,11 @@ function lineupOk(c, F, S, teams) {
   for (const t in tc) if (tc[t] > S.maxPerTeam) return false;
   for (const pid in S.locks) if (S.locks[pid] === 'any' && !all.some(p => p.pid === pid)) return false;
   if (S.qbStack && c.pos === 'QB' && !F.some(p => p.team === c.team && /WR|TE|RB/.test(p.pos))) return false;
+  // grind rule: a kicker or defense, or else one running back from each team
+  if (S.grindRule && !all.some(p => p.pos === 'K' || p.pos === 'DST')) {
+    const rbTeams = new Set(all.filter(p => p.pos === 'RB').map(p => p.team));
+    if (rbTeams.size < 2) return false;
+  }
   if (S.noOppDst && c.pos !== 'DST' && F.some(p => p.pos === 'DST' && p.team !== c.team)) return false;
   for (const g of S.groups) {
     const n = all.filter(p => groupHas(g, p)).length;

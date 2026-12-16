@@ -120,7 +120,7 @@ function renderQuick() {
   <ol class="qs">
    <li><h3>Lean on the total</h3><div class="picks">${opt('total', 'over', 'Over ' + g.total, 'Points for both sides')}${opt('total', 'under', 'Under ' + g.total, 'Defenses, kickers, the run game')}</div></li>
    <li><h3>Which side of the spread do you like?</h3><div class="picks">${opt('side', g.away, g.away + ' ' + fmtSp(awaySp), g.implied_away + ' implied')}${opt('side', g.home, g.home + ' ' + fmtSp(homeSp), g.implied_home + ' implied')}</div></li>
-   <li><h3>How does the game play out?</h3><div class="picks">${opt('flow', 'shootout', 'Shootout', 'Points everywhere, led by the passing game and pass-catching backs')}${opt('flow', 'grind', 'Grind', 'Points are scarce: a kicker or defense in every lineup, built for floor')}</div></li>
+   <li><h3>How does the game play out?</h3><div class="picks">${opt('flow', 'shootout', 'Shootout', 'Points everywhere, led by the passing game and pass-catching backs')}${opt('flow', 'grind', 'Grind', 'Points are scarce: kickers, defenses and running backs, built for floor')}</div></li>
    <li><h3>Pick your favorite pass catcher</h3>
     <div class="cgrid">${catchers.map(p => `<button type="button" class="pick cap" data-k="hit" data-v="${esc(p.pid)}" aria-pressed="${Q.hit === p.pid}"><b>${esc(p.name)}</b><span>${esc(p.pos)} ${esc(p.team)} · ${money(p.flex)}</span>${line(L0, p, 1)}</button>`).join('')}</div></li>
    <li><h3>Any fades in the upper salary tier? <span class="sub">(pick 1 or 2, or none)</span></h3>
@@ -133,7 +133,7 @@ function renderQuick() {
     <label class="nin">Or any number, 5 to 150<input id="q-n" type="number" min="5" max="150" inputmode="numeric" value="${esc(Q.n)}"></label></div></li>
   </ol>
   <div class="ctl"><button class="go" id="q-go" type="button"${ready() && (!L1 || L1.st) ? '' : ' disabled'}>${Q.n ? `Build my ${+Q.n} lineups` : 'Build my lineups'}</button>
-  <span class="sub" id="q-need">${ready() ? 'Built only from the simulated games that match your picks, using the projections on the right. Your pass catcher is in at least 60% of lineups, your fades in at most 15%, and each captain leads about a third.' + (Q.flow === 'grind' ? ' Grind: every lineup has a kicker or defense and is ranked by its simulated median, not its ceiling.' : '') : `Answer all seven to build (${missing().join(', ')} left).`}</span></div>
+  <span class="sub" id="q-need">${ready() ? 'Built only from the simulated games that match your picks, using the projections on the right. Your pass catcher is in at least 60% of lineups, your fades in at most 15%, and each captain leads about a third.' + (Q.flow === 'grind' ? ' Grind: every lineup has a kicker or defense, or else a running back from each team, and is ranked by its simulated median, not its ceiling.' : '') : `Answer all seven to build (${missing().join(', ')} left).`}</span></div>
   </div><aside class="live" id="q-live">${livePanel(g, L1)}</aside></div>
   <div id="q-said"></div>`;
 }
@@ -160,7 +160,7 @@ function quickSettings() {
   const S2 = Object.assign(OPT.defaults(), { n: Math.max(5, Math.min(150, +Q.n || 20)), objective: 'sim', randomness: 10, minUnique: 2, maxExpAll: 0.75,
     script: { total: Q.total, side: Q.side, flow: Q.flow, hit: Q.hit, fades: Q.fades.slice(), qbs: qbs() }, cptOnly: Q.cpts.slice(), cptMax: {}, minExp: {}, maxExp: {} });
   for (const pid of Q.fades) S2.maxExp[pid] = 0.15;
-  if (Q.flow === 'grind') { S2.objective = 'simmed'; S2.groups = [{ pos: ['K', 'DST'], min: 1 }]; } // floor + at least one K or DST // "not much of": at most 15% of lineups
+  if (Q.flow === 'grind') { S2.objective = 'simmed'; S2.grindRule = true; } // floor; K/DST or an RB from each team // "not much of": at most 15% of lineups
   for (const pid of Q.cpts) S2.cptMax[pid] = 0.4;
   S2.minExp[Q.hit] = 0.6;
   return S2;
@@ -206,6 +206,7 @@ function renderAdv() {
   <fieldset><legend>Rules</legend>
    <label class="ck"><input type="checkbox" id="o-qbs"${S.qbStack ? ' checked' : ''}>Captain QB needs one of his pass catchers</label>
    <label class="ck"><input type="checkbox" id="o-dst"${S.noOppDst ? ' checked' : ''}>No defense against the captain</label>
+   <label class="ck"><input type="checkbox" id="o-grd"${S.grindRule ? ' checked' : ''}>Kicker or defense, or else an RB from each team</label>
   </fieldset>
   <fieldset><legend>Game script</legend>
    <label>Total<select id="o-tot"><option value="">Any</option><option value="over"${S.script.total === 'over' ? ' selected' : ''}>Over ${g.total}</option><option value="under"${S.script.total === 'under' ? ' selected' : ''}>Under ${g.total}</option></select></label>
@@ -236,7 +237,7 @@ function readAdv(e) {
   const map = { 'o-n': () => S.n = Math.max(1, Math.min(150, num(v, 20))), 'o-obj': () => { S.objective = v; $('o-bl-w').hidden = v !== 'blend'; },
     'o-bl': () => S.blend = num(v, 50) / 100, 'o-rnd': () => S.randomness = num(v, 0), 'o-uni': () => S.minUnique = num(v, 1),
     'o-exp': () => S.maxExpAll = num(v, 100) / 100, 'o-mins': () => S.minSal = num(v, 0), 'o-maxs': () => S.maxSal = num(v, 50000),
-    'o-mpt': () => S.maxPerTeam = +v, 'o-tot': () => S.script.total = v, 'o-side': () => S.script.side = v, 'o-flow': () => { S.script.flow = v; S.script.qbs = qbs(); }, 'o-hit': () => S.script.hit = v, 'o-qbs': () => S.qbStack = t.checked, 'o-dst': () => S.noOppDst = t.checked };
+    'o-mpt': () => S.maxPerTeam = +v, 'o-tot': () => S.script.total = v, 'o-side': () => S.script.side = v, 'o-flow': () => { S.script.flow = v; S.script.qbs = qbs(); }, 'o-hit': () => S.script.hit = v, 'o-qbs': () => S.qbStack = t.checked, 'o-grd': () => S.grindRule = t.checked, 'o-dst': () => S.noOppDst = t.checked };
   if (map[t.id]) map[t.id]();
   else if (t.dataset.cpos) S.cptPos[t.dataset.cpos] = t.checked;
   else if (t.dataset.f) {
