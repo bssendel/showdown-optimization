@@ -44,9 +44,14 @@ function onGame() {
 }
 
 // ---------------------------------------------------------------- results (shared)
-function lineupRows(r) {
-  const nm = p => esc(p.name) + (p.status && p.status !== 'None' ? ` <span class="st">${esc(p.status)}</span>` : '');
-  return r.lineups.map((L, i) => `<tr><td>${i + 1}</td><td class="cp">${nm(L.c)} <span class="sub">${esc(L.c.pos)}</span></td>${L.F.slice().sort((a, b) => b.flex - a.flex).map(p => `<td>${nm(p)}</td>`).join('')}<td>${money(L.sal)}</td><td class="n">${f1(L.med)}</td><td>${f1(L.ceil)}</td><td class="ceil">${L.sim ? f1(L.sim.p90) : ''}</td></tr>`).join('');
+function lineupCards(r) {
+  const st = p => p.status && p.status !== 'None' ? ` <span class="st">${esc(p.status)}</span>` : '';
+  const row = (p, cpt) => `<li class="${cpt ? 'cp' : ''}"><span class="slot">${cpt ? 'CPT' : esc(p.pos)}</span><span class="who"><b>${esc(p.name)}</b><small>${esc(p.team)}${cpt ? ' · ' + esc(p.pos) : ''}${st(p)}</small></span><span class="pts">${f1(cpt ? p.med * 1.5 : p.med)}</span><span class="sal">${money(cpt ? p.cpt : p.flex)}</span></li>`;
+  return r.lineups.map((L, i) => `<article class="lcard">
+   <header><b>Lineup ${i + 1}</b><span>${money(L.sal)}<small> of $50,000</small></span></header>
+   <ol>${row(L.c, true)}${L.F.slice().sort((a, b) => b.flex - a.flex).map(p => row(p, false)).join('')}</ol>
+   <footer><div><small>Median</small><b>${f1(L.med)}</b></div><div><small>Ceiling</small><b>${f1(L.ceil)}</b></div><div><small>Sim 90th</small><b class="hot">${L.sim ? f1(L.sim.p90) : '–'}</b></div></footer>
+  </article>`).join('');
 }
 function showResults(r) {
   last = r;
@@ -54,7 +59,7 @@ function showResults(r) {
   const exp = Object.entries(r.count || {}).map(([pid, c]) => ({ p: P.find(x => x.pid === pid), c, cp: r.lineups.filter(L => L.c.pid === pid).length })).filter(x => x.p).sort((a, b) => b.c - a.c);
   $('results').innerHTML = `<h2>Lineups</h2><p class="sub">${esc(r.msg)}</p>` + (N ? `
   <div class="ctl"><button class="plain" id="r-dk">Copy DK upload CSV</button><button class="plain" id="r-txt">Copy as text</button></div>
-  <div class="scroll"><table class="lu"><thead><tr><th>#</th><th>Captain</th><th>Flex</th><th>Flex</th><th>Flex</th><th>Flex</th><th>Flex</th><th>Salary</th><th>Median</th><th>Ceiling</th><th>Sim 90th</th></tr></thead><tbody>${lineupRows(r)}</tbody></table></div>
+  <div class="lgrid">${lineupCards(r)}</div>
   <h2>Exposure</h2><div class="expo">${exp.map(x => `<div class="er"><span>${esc(x.p.name)} <span class="sub">${esc(x.p.team)} ${esc(x.p.pos)}</span></span><span class="eb"><i style="width:${x.c / N * 100}%"></i><b style="width:${x.cp / N * 100}%"></b></span><span>${Math.round(x.c / N * 100)}%${x.cp ? ` <span class="sub">(${Math.round(x.cp / N * 100)}% CPT)</span>` : ''}</span></div>`).join('')}</div>
   <p class="sub">Dark bar is total exposure, red is the captain share. Sim 90th is the lineup's 90th-percentile score across the correlated game simulations, so it rewards lineups that win together.</p>` : '');
   if (!N) return;
