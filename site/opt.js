@@ -10,7 +10,8 @@ const CAP = 50000, K = 5000;
 function defaults() {
   return { n: 20, objective: 'sim', blend: 0.5, randomness: 0, minUnique: 1, maxExpAll: 1, minSal: 0, maxSal: CAP,
     maxPerTeam: 5, cptPos: { QB: true, RB: true, WR: true, TE: true, K: true, DST: true },
-    qbStack: false, noOppDst: false, locks: {}, excl: {}, minExp: {}, maxExp: {}, proj: {}, groups: [] };
+    qbStack: false, noOppDst: false, locks: {}, excl: {}, minExp: {}, maxExp: {}, proj: {}, groups: [],
+    cptOnly: [], cptMax: {}, script: { total: '', side: '' } };
 }
 
 // value a player contributes in a slot under the objective's linear proxy
@@ -50,7 +51,8 @@ function enumerate(P, S) {
   pool.sort((a, b) => b.v - a.v);
   const cptLock = pool.find(p => S.locks[p.pid] === 'cpt');
   const flexLock = pool.filter(p => S.locks[p.pid] === 'flex');
-  const cpts = cptLock ? [cptLock] : pool.filter(p => S.cptPos[p.pos] && p.cpt && !flexLock.includes(p));
+  const only = S.cptOnly && S.cptOnly.length ? S.cptOnly : null;
+  const cpts = cptLock ? [cptLock] : pool.filter(p => S.cptPos[p.pos] && p.cpt && !flexLock.includes(p) && (!only || only.includes(p.pid)));
   const heap = []; let min = -Infinity;
   const push = item => {
     if (heap.length < K) { heap.push(item); if (heap.length === K) { heap.sort((a, b) => a.s - b.s); min = heap[0].s; } return; }
@@ -117,11 +119,48 @@ function scoreAll(cands, S, sims) {
   return cands;
 }
 
-function optimize(P, S, sims, seed) {
+// Keep only the simulated games that match the user's game-script picks.
+// script.total: 'over'|'under' vs the Vegas total; script.side: team abbr that covers the spread.
+function condition(sims, script, game) {
+  if (!sims || !sims.home || !script || (!script.total && !script.side)) return null;
+  const keep = [];
+  for (let i = 0; i < sims.n; i++) {
+    const h = sims.home[i], a = sims.away[i], tot = h + a, mar = h - a; // home margin
+    if (script.total === 'over' && !(tot > game.total)) continue;
+    if (script.total === 'under' && !(tot < game.total)) continue;
+    if (script.side === game.home && !(mar > game.spread_home)) continue;
+    if (script.side === game.away && !(mar < game.spread_home)) continue;
+    keep.push(i);
+  }
+  const P = sims.a.length / sims.n, a = new Int16Array(P * keep.length);
+  for (let r = 0; r < P; r++) for (let j = 0; j < keep.length; j++) a[r * keep.length + j] = sims.a[r * sims.n + keep[j]];
+  return { n: keep.length, scale: sims.scale, a, row: sims.row, share: keep.length / sims.n };
+}
+// per-player median and 90th percentile inside a (conditioned) sim set
+function playerStats(sims) {
+  const out = {};
+  for (const pid in sims.row) {
+    const o = sims.row[pid] * sims.n, v = new Float32Array(sims.n);
+    for (let i = 0; i < sims.n; i++) v[i] = sims.a[o + i] / sims.scale;
+    v.sort(); out[pid] = { med: v[Math.floor(sims.n * 0.5)], ceil: v[Math.floor(sims.n * 0.9)] };
+  }
+  return out;
+}
+
+function optimize(P, S, sims, seed, game) {
   const t0 = Date.now();
+  let scriptNote = '';
+  const cs = condition(sims, S.script, game);
+  if (cs) {
+    if (cs.n < 100) return { lineups: [], msg: 'Too few simulated games match those picks. Loosen the game script.' };
+    const st = playerStats(cs);
+    P = P.map(p => st[p.pid] ? { ...p, med: st[p.pid].med, ceil: st[p.pid].ceil } : p);
+    sims = cs; scriptNote = ` Built from the ${Math.round(cs.share * 100)}% of simulated games that match your picks; medians and ceilings shown are for those games.`;
+  }
   let cands = scoreAll(enumerate(P, S), S, sims), total = cands.length, refills = 0;
   if (!cands.length) return { lineups: [], msg: 'No valid lineup fits these rules. Loosen locks, salary or stacking rules.' };
   const rng = mulberry(seed || 1), out = [], cnt = {}, N = S.n;
+  const cpc = {}, capC = pid => S.cptMax && S.cptMax[pid] != null ? Math.floor(S.cptMax[pid] * N + 1e-9) : Infinity;
   const cap = pid => Math.floor(((S.maxExp[pid] != null ? S.maxExp[pid] : S.maxExpAll)) * N + 1e-9);
   const ids = L => [L.c.pid, ...L.F.map(p => p.pid)];
   for (let i = 0; i < N; i++) {
@@ -132,6 +171,7 @@ function optimize(P, S, sims, seed) {
     for (const L of cands) {
       const id = ids(L);
       if (id.some(pid => (cnt[pid] || 0) + 1 > cap(pid))) continue;
+      if ((cpc[L.c.pid] || 0) + 1 > capC(L.c.pid)) continue;
       if (must.some(pid => !id.includes(pid))) continue;
       if (out.some(M => { const mi = ids(M); const shared = id.filter(x => mi.includes(x)).length; return 6 - shared + (shared === 6 && M.c.pid !== L.c.pid ? 1 : 0) < S.minUnique; })) continue;
       let sc = L.score;
@@ -143,16 +183,18 @@ function optimize(P, S, sims, seed) {
       refills++; i--;
       const S2 = { ...S, excl: { ...S.excl } };
       for (const pid in cnt) if (cnt[pid] + 1 > cap(pid)) S2.excl[pid] = true;
+      if (S.cptOnly && S.cptOnly.length) S2.cptOnly = S.cptOnly.filter(pid => (cpc[pid] || 0) + 1 <= capC(pid));
+      if (S2.cptOnly && !S2.cptOnly.length && S.cptOnly.length) break;
       const more = scoreAll(enumerate(P, S2), S, sims); total += more.length;
       if (!more.length) break;
       cands = cands.concat(more); continue;
     }
     if (!best) break;
-    out.push(best); for (const pid of ids(best)) cnt[pid] = (cnt[pid] || 0) + 1;
+    out.push(best); for (const pid of ids(best)) cnt[pid] = (cnt[pid] || 0) + 1; cpc[best.c.pid] = (cpc[best.c.pid] || 0) + 1;
   }
   for (const L of out) if (!L.sim && sims) L.sim = simScores(L, sims);
   const msg = out.length < N ? `Built ${out.length} of ${N} lineups; the exposure, uniqueness or lock rules ran out of room.` : `Built ${out.length} lineups from ${total.toLocaleString()} candidates in ${((Date.now() - t0) / 1000).toFixed(1)}s.`;
-  return { lineups: out, count: cnt, msg };
+  return { lineups: out, count: cnt, msg: msg + scriptNote, P };
 }
 
 // ---------------------------------------------------------------- plain-English prompt parser
@@ -216,5 +258,5 @@ function parsePrompt(text, P, teams) {
   return { S, said, miss };
 }
 
-root.OPT = { defaults, optimize, parsePrompt, enumerate, CAP };
+root.OPT = { defaults, optimize, parsePrompt, enumerate, condition, CAP };
 })(typeof window !== 'undefined' ? window : globalThis);

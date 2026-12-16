@@ -20,8 +20,8 @@ async function loadSims(g) {
   if (simsFor === g) return sims;
   try {
     const j = await (await fetch('sims/' + g + '.json')).json();
-    const b = atob(j.data), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i);
-    sims = { n: j.n, scale: j.scale, a: new Int16Array(u.buffer), row: Object.fromEntries(j.pids.map((p, i) => [p, i])) };
+    const dec = s => { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return new Int16Array(u.buffer); };
+    sims = { n: j.n, scale: j.scale, a: dec(j.data), home: j.home ? dec(j.home) : null, away: j.away ? dec(j.away) : null, row: Object.fromEntries(j.pids.map((p, i) => [p, i])) };
   } catch (_) { sims = null; }
   simsFor = g; return sims;
 }
@@ -36,7 +36,9 @@ function onGame() {
   const none = priced < 6;
   for (const id of ['q-none', 'a-none']) $(id).hidden = !none;
   for (const id of ['q-body', 'a-body']) $(id).hidden = none;
-  renderAdv(); $('results').innerHTML = ''; $('q-said').innerHTML = '';
+  Q = Object.assign({ total: '', side: '', cpts: [] }, store.get('sd-q-' + g) || {});
+  Q.cpts = Q.cpts.filter(pid => P.some(p => p.pid === pid && p.flex >= 5000));
+  renderAdv(); if (!none) renderQuick(); $('results').innerHTML = '';
   loadSims(g);
 }
 
@@ -69,38 +71,63 @@ async function copy(btn, txt) {
   setTimeout(() => btn.textContent = t, 1500);
 }
 async function run(settings, btn) {
-  const pool = P.filter(p => p.flex);
+  const pool = P.filter(p => p.flex && !/^(O|OUT|IR|D)$/i.test(p.status || ''));
   btn.disabled = true; const t = btn.textContent; btn.textContent = 'Building…';
   await loadSims(SD.game());
   await new Promise(r => setTimeout(r, 30));
-  try { showResults(OPT.optimize(pool, settings, sims, Date.now() % 100000)); }
+  const game = SD.D().games.find(x => x.game_id === SD.game());
+  try { showResults(OPT.optimize(pool, settings, sims, Date.now() % 100000, game)); }
   catch (e) { $('results').innerHTML = `<p class="sub">Something went wrong: ${esc(e.message)}</p>`; }
   btn.disabled = false; btn.textContent = t;
   $('results').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
-// ---------------------------------------------------------------- quick build
-const EXAMPLES = g => [`20 lineups for a tournament`, `Cash game, 3 lineups, use all the salary`,
-  `${g.home} stack with the QB at captain, no kickers`, `Mix it up, max 50% exposure, no ${g.away} DST`];
-function renderQuickExamples() {
+// ---------------------------------------------------------------- quick build (guided questions)
+let Q = { total: '', side: '', cpts: [] };
+const fmtSp = v => v > 0 ? '+' + v : v < 0 ? '−' + (-v) : 'PK';
+function renderQuick() {
   const g = SD.D().games.find(x => x.game_id === SD.game());
-  $('q-ex').innerHTML = EXAMPLES(g).map(e => `<button class="chip" type="button">${esc(e)}</button>`).join('');
+  const awaySp = g.spread_home, homeSp = -g.spread_home; // spread_home > 0 means home favoured
+  const opt = (k, v, label, sub) => `<button type="button" class="pick" data-k="${k}" data-v="${esc(v)}" aria-pressed="${Q[k] === v}">${esc(label)}${sub ? `<small>${esc(sub)}</small>` : ''}</button>`;
+  const pool = P.filter(p => p.flex >= 5000 && p.med >= 3 && !/^(O|OUT|IR|D)$/i.test(p.status || '')).sort((a, b) => b.flex - a.flex);
+  $('q-body').innerHTML = `
+  <ol class="qs">
+   <li><h3>Lean on the total</h3><div class="picks">${opt('total', 'over', 'Over ' + g.total, 'Points for both sides')}${opt('total', 'under', 'Under ' + g.total, 'Defenses, kickers, the run game')}</div></li>
+   <li><h3>Which side of the spread do you like?</h3><div class="picks">${opt('side', g.away, g.away + ' ' + fmtSp(awaySp), g.implied_away + ' implied')}${opt('side', g.home, g.home + ' ' + fmtSp(homeSp), g.implied_home + ' implied')}</div></li>
+   <li><h3>Pick your 3 favorite captains <span class="sub">(${Q.cpts.length} of 3, $5,000+ salary)</span></h3>
+    <div class="cgrid">${pool.map(p => `<button type="button" class="cap" data-pid="${esc(p.pid)}" aria-pressed="${Q.cpts.includes(p.pid)}"><b>${esc(p.name)}</b><span>${esc(p.pos)} ${esc(p.team)} · CPT ${money(p.cpt)}</span><span>Median ${f1(p.med * 1.5)} · ceiling ${f1(p.ceil * 1.5)}</span></button>`).join('')}</div></li>
+  </ol>
+  <div class="ctl"><button class="go" id="q-go" type="button"${Q.total && Q.side && Q.cpts.length === 3 ? '' : ' disabled'}>Build 50 lineups</button>
+  <span class="sub" id="q-need">${Q.total && Q.side && Q.cpts.length === 3 ? 'Lineups come only from simulated games where your total and spread picks hit, and each captain leads about a third of them.' : 'Answer all three to build.'}</span></div>
+  <div id="q-said"></div>`;
+}
+function quickSettings() {
+  const S2 = Object.assign(OPT.defaults(), { n: 50, objective: 'sim', randomness: 10, minUnique: 2, maxExpAll: 0.75,
+    script: { total: Q.total, side: Q.side }, cptOnly: Q.cpts.slice(), cptMax: {} });
+  for (const pid of Q.cpts) S2.cptMax[pid] = 0.4;
+  return S2;
 }
 function quick() {
-  const g = SD.D().games.find(x => x.game_id === SD.game());
-  const r = OPT.parsePrompt($('q-text').value, P.filter(p => p.flex), [g.away, g.home]);
-  $('q-said').innerHTML = `<h3>What I understood</h3><ul>${(r.said.length ? r.said : ['Nothing specific, so default settings: 20 tournament lineups']).map(s => `<li>${esc(s)}</li>`).join('')}</ul>` +
-    (r.miss.length ? `<p class="sub">Couldn't read: ${r.miss.map(m => '“' + esc(m) + '”').join(', ')}. Try the Optimizer tab for full control.</p>` : '') +
-    `<button class="plain" id="q-tweak" type="button">Open these settings in the Optimizer</button>`;
-  $('q-tweak').onclick = () => { S = r.S; saveS(); renderAdv(); SD.view('adv'); };
-  run(r.S, $('q-go'));
+  const S2 = quickSettings();
+  $('q-said').innerHTML = `<button class="plain" id="q-tweak" type="button">Fine-tune these lineups in the Optimizer</button>`;
+  $('q-tweak').onclick = () => { S = S2; saveS(); renderAdv(); SD.view('adv'); };
+  run(S2, $('q-go'));
+}
+function quickClick(e) {
+  const b = e.target.closest('.pick,.cap');
+  if (b && b.classList.contains('pick')) Q[b.dataset.k] = b.dataset.v;
+  else if (b) { const pid = b.dataset.pid, i = Q.cpts.indexOf(pid); if (i >= 0) Q.cpts.splice(i, 1); else if (Q.cpts.length < 3) Q.cpts.push(pid); else return; }
+  else if (e.target.id === 'q-go') return quick();
+  else return;
+  store.set('sd-q-' + SD.game(), Q); renderQuick();
 }
 
 // ---------------------------------------------------------------- optimizer (advanced)
 const OBJ = [['sim', 'Simulated ceiling (tournaments)'], ['median', 'Median (cash games)'], ['ceiling', 'Sum of ceilings'], ['blend', 'Blend median and ceiling']];
 function renderAdv() {
   if (!S) return;
-  const teams = [...new Set(P.map(p => p.team))];
+  const teams = [...new Set(P.map(p => p.team))], g = SD.D().games.find(x => x.game_id === SD.game());
+  S.script = S.script || { total: '', side: '' }; S.cptOnly = S.cptOnly || []; S.cptMax = S.cptMax || {};
   $('a-set').innerHTML = `
   <label>Lineups<input id="o-n" type="number" min="1" max="150" value="${S.n}"></label>
   <label>Optimize for<select id="o-obj">${OBJ.map(([v, t]) => `<option value="${v}"${S.objective === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
@@ -116,6 +143,11 @@ function renderAdv() {
    <label class="ck"><input type="checkbox" id="o-qbs"${S.qbStack ? ' checked' : ''}>Captain QB needs one of his pass catchers</label>
    <label class="ck"><input type="checkbox" id="o-dst"${S.noOppDst ? ' checked' : ''}>No defense against the captain</label>
   </fieldset>
+  <fieldset><legend>Game script</legend>
+   <label>Total<select id="o-tot"><option value="">Any</option><option value="over"${S.script.total === 'over' ? ' selected' : ''}>Over ${g.total}</option><option value="under"${S.script.total === 'under' ? ' selected' : ''}>Under ${g.total}</option></select></label>
+   <label>Covers the spread<select id="o-side"><option value="">Any</option>${[g.away, g.home].map(t => `<option${S.script.side === t ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></label>
+  </fieldset>
+  ${S.cptOnly.length ? `<fieldset><legend>Captain pool</legend><div>${S.cptOnly.map(pid => esc((P.find(p => p.pid === pid) || {}).name || pid)).join(', ')}</div><button type="button" class="plain" id="o-cclr">Allow any captain</button></fieldset>` : ''}
   <fieldset class="wide"><legend>Team rules</legend>
    <div id="o-groups">${S.groups.map((g, i) => `<span class="chip">${esc(g.min != null ? 'At least ' + g.min : 'At most ' + g.max)} from ${esc(g.team)}${g.pos ? ' ' + esc(g.pos.join('/')) : ''} <button type="button" data-delg="${i}" aria-label="Remove rule">×</button></span>`).join('') || '<span class="sub">None</span>'}</div>
    <div class="row"><select id="g-kind"><option value="min">At least</option><option value="max">At most</option></select>
@@ -138,7 +170,7 @@ function readAdv(e) {
   const map = { 'o-n': () => S.n = Math.max(1, Math.min(150, num(v, 20))), 'o-obj': () => { S.objective = v; $('o-bl-w').hidden = v !== 'blend'; },
     'o-bl': () => S.blend = num(v, 50) / 100, 'o-rnd': () => S.randomness = num(v, 0), 'o-uni': () => S.minUnique = num(v, 1),
     'o-exp': () => S.maxExpAll = num(v, 100) / 100, 'o-mins': () => S.minSal = num(v, 0), 'o-maxs': () => S.maxSal = num(v, 50000),
-    'o-mpt': () => S.maxPerTeam = +v, 'o-qbs': () => S.qbStack = t.checked, 'o-dst': () => S.noOppDst = t.checked };
+    'o-mpt': () => S.maxPerTeam = +v, 'o-tot': () => S.script.total = v, 'o-side': () => S.script.side = v, 'o-qbs': () => S.qbStack = t.checked, 'o-dst': () => S.noOppDst = t.checked };
   if (map[t.id]) map[t.id]();
   else if (t.dataset.cpos) S.cptPos[t.dataset.cpos] = t.checked;
   else if (t.dataset.f) {
@@ -158,6 +190,7 @@ function init() {
   $('a-set').addEventListener('click', e => {
     const d = e.target.closest('[data-delg]');
     if (d) { S.groups.splice(+d.dataset.delg, 1); saveS(); renderAdv(); }
+    if (e.target.id === 'o-cclr') { S.cptOnly = []; S.cptMax = {}; saveS(); renderAdv(); }
     if (e.target.id === 'g-add') {
       const k = +$('g-k').value, kind = $('g-kind').value, pos = $('g-pos').value;
       S.groups.push({ team: $('g-team').value, [kind]: k, ...(pos ? { pos: pos.split(',') } : {}) }); saveS(); renderAdv();
@@ -165,9 +198,7 @@ function init() {
   });
   $('a-go').onclick = () => run(S, $('a-go'));
   $('a-reset').onclick = () => { S = OPT.defaults(); saveS(); renderAdv(); $('results').innerHTML = ''; };
-  $('q-go').onclick = quick;
-  $('q-ex').onclick = e => { const b = e.target.closest('.chip'); if (b) { $('q-text').value = b.textContent; quick(); } };
-  $('q-text').onkeydown = e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) quick(); };
+  $('q-body').addEventListener('click', quickClick);
 }
-window.OPTUI = { init, onGame: () => { onGame(); renderQuickExamples(); }, refresh: () => { gameNow = ''; onGame(); renderQuickExamples(); } };
+window.OPTUI = { init, onGame, refresh: () => { gameNow = ''; onGame(); } };
 })();

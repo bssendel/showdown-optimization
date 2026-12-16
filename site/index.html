@@ -69,7 +69,17 @@ textarea{width:100%;font:inherit;font-size:17px;padding:12px;border:2px solid va
 .chip button{border:0;background:none;color:var(--acc2);font-size:18px;cursor:pointer;min-width:28px;min-height:28px}
 button.go{font:inherit;font-weight:700;min-height:48px;padding:0 24px;border:0;background:var(--acc);color:#fff;cursor:pointer}
 button.go:disabled{opacity:.6}
-#q-said{background:var(--panel);border-left:4px solid var(--acc);padding:12px 16px;margin-top:8px}#q-said:empty{display:none}
+#q-said:empty{display:none}
+.qs{margin:0;padding:0;list-style:none;display:grid;gap:22px;counter-reset:q}
+.qs li{counter-increment:q}.qs h3{font-size:20px;margin:0 0 10px}.qs h3::before{content:counter(q) ". ";color:var(--acc2)}
+.picks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;max-width:640px}
+.pick,.cap{font:inherit;text-align:left;border:2px solid var(--ink);background:var(--panel);color:var(--ink);cursor:pointer;padding:12px 16px;min-height:56px}
+.pick{font-size:22px;font-weight:700}.pick small{display:block;font-size:13px;font-weight:400;color:var(--mute)}
+.pick[aria-pressed=true],.cap[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.pick[aria-pressed=true] small,.cap[aria-pressed=true] span{color:var(--bg);opacity:.8}
+.cgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,210px),1fr));gap:8px}
+.cap{display:flex;flex-direction:column;gap:2px;padding:10px 12px}.cap b{font-size:16px}.cap span{font-size:13px;color:var(--mute)}
+.cap[aria-pressed=true]{border-color:var(--acc);box-shadow:inset 0 0 0 2px var(--acc)}
 #q-said h3{margin:0 0 4px;font-size:16px}#q-said ul{margin:0 0 10px;padding-left:20px}
 .set{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,190px),1fr));gap:12px 16px;background:var(--panel);border:2px solid var(--ink);padding:16px}
 .set label{display:flex;flex-direction:column;font-size:13px;font-weight:700;gap:4px}
@@ -105,13 +115,7 @@ button.go:disabled{opacity:.6}
 <main class="band" style="padding-top:0"><div class="wrap">
 <section id="v-quick" hidden>
 <p id="q-none" class="sub" hidden>DraftKings hasn't posted salaries for this game yet. They load automatically once posted, or load the salary CSV on the Projections tab.</p>
-<div id="q-body">
-<label for="q-text" class="big">Describe the lineups you want</label>
-<textarea id="q-text" rows="3" placeholder="e.g. 20 tournament lineups, Bills stack, no kickers, max 50% James Cook"></textarea>
-<div class="chips" id="q-ex"></div>
-<div class="ctl"><button class="go" id="q-go" type="button">Build lineups</button><span class="sub">Understands lineup counts, cash or tournament, captain picks, locks, fades, team stacks, exposure limits and salary.</span></div>
-<div id="q-said"></div>
-</div>
+<div id="q-body"></div>
 </section>
 <section id="v-adv" hidden>
 <p id="a-none" class="sub" hidden>DraftKings hasn't posted salaries for this game yet. They load automatically once posted, or load the salary CSV on the Projections tab.</p>

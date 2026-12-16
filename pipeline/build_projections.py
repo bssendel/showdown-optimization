@@ -245,15 +245,17 @@ def sim_game(rng, game, prof, usage, info, pools, N):
         fr = rng.poisson(0.55, N); dtd = rng.binomial(1, 0.09, N)
         f = sacks_made + 2 * o['ints'] + 2 * fr + 6 * dtd + dst_pa_pts(o['pts'])
         res[f'DST_{team}'] = (team, f, dict(sacks=sacks_made, int=o['ints']))
-    return res, imp
+    return res, imp, {t: team_out[t]['pts'] for t in team_out}
 
-def write_sims(out, gid, res, pids, n):
+def write_sims(out, gid, res, pids, n, home_pts, away_pts):
     """Correlated sim draws for the optimizer: same row index = same simulated game.
     Stored as base64 little-endian int16 of points*10, player-major."""
     os.makedirs(os.path.join(out, 'sims'), exist_ok=True)
     arr = np.stack([np.clip(np.round(res[p][1][:n] * 10), -32768, 32767) for p in pids]).astype('<i2')
     with open(os.path.join(out, 'sims', f'{gid}.json'), 'w') as fh:
-        json.dump(dict(pids=pids, n=int(arr.shape[1]), scale=10, data=base64.b64encode(arr.tobytes()).decode()), fh)
+        enc = lambda x: base64.b64encode(np.round(x[:n]).astype('<i2').tobytes()).decode()
+        json.dump(dict(pids=pids, n=int(arr.shape[1]), scale=10, data=base64.b64encode(arr.tobytes()).decode(),
+                       home=enc(home_pts), away=enc(away_pts)), fh)
 
 def summarize(res, names, game, imp, flags):
     rows = []
@@ -283,7 +285,7 @@ def main():
     ap.add_argument('--seed', type=int, default=7)
     ap.add_argument('--asof-week', type=int, default=0, help='backtest: project week N with data before it')
     ap.add_argument('--out', default=OUT)
-    ap.add_argument('--export-sims', type=int, default=2500, help='sim draws per player saved for the optimizer')
+    ap.add_argument('--export-sims', type=int, default=4000, help='sim draws per player saved for the optimizer')
     a = ap.parse_args()
     rng = np.random.default_rng(a.seed)
     pbp, games, ros, inj, snaps, players = load(a.season, a.refresh)
@@ -344,10 +346,11 @@ def main():
                     if isinstance(s.report_status, str): fl.append(f"wk{int(inj.week.max())} {s.report_status}")
                 flags[pid] = '; '.join(fl)
             names[f'DST_{team}'] = (f'{team} DST', 'DST')
-        res, imp = sim_game(rng, game, prof, usage, info, (rec_pool, rush_pool, pos_rec, pos_rush, qb_int), a.sims)
+        res, imp, tpts = sim_game(rng, game, prof, usage, info, (rec_pool, rush_pool, pos_rec, pos_rush, qb_int), a.sims)
         rows = summarize(res, names, game, imp, flags)
         all_rows += rows
-        write_sims(a.out, game.game_id, res, [r['pid'] for r in rows], a.export_sims)
+        write_sims(a.out, game.game_id, res, [r['pid'] for r in rows], a.export_sims,
+                   tpts[game.home_team], tpts[game.away_team])
         meta.append(dict(game_id=game.game_id, away=game.away_team, home=game.home_team, gameday=game.gameday,
                          weekday=game.weekday, gametime=game.gametime, spread_home=float(game.spread_line),
                          total=float(game.total_line), implied_home=imp[game.home_team], implied_away=imp[game.away_team]))
