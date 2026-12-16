@@ -55,7 +55,7 @@ open the repo on GitHub, click into `salaries`, then Add file > Upload files, dr
 The site rebuilds in about 3 minutes and that game's salaries come from your CSV. Get the CSV on DraftKings by
 opening a Showdown contest for the game, Draft Team, then Export to CSV.
 
-Viewers can also upload their own CSV on the page; it overrides the preloaded salaries in their browser only.
+The per-viewer CSV upload on the page is hidden (the code is still in index.html: remove `hidden` from `#sb-btn` and uncomment the localStorage line to bring it back).
 
 ## Limits
 No weather, no news after the latest nflverse weekly roster/injury report, starting QB =
