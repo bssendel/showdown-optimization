@@ -36,11 +36,11 @@ function onGame() {
   const none = priced < 6;
   for (const id of ['q-none', 'a-none']) $(id).hidden = !none;
   for (const id of ['q-body', 'a-body']) $(id).hidden = none;
-  Q = Object.assign({ total: '', side: '', flow: '', hit: '', cpts: [] }, store.get('sd-q-' + g) || {});
+  Q = Object.assign({ total: '', side: '', flow: '', hit: '', cpts: [], n: '' }, store.get('sd-q-' + g) || {});
   if (Q.hit && !P.some(p => p.pid === Q.hit)) Q.hit = '';
   Q.cpts = Q.cpts.filter(pid => P.some(p => p.pid === pid && p.flex));
   renderAdv(); if (!none) renderQuick(); $('results').innerHTML = '';
-  loadSims(g);
+  loadSims(g).then(() => { if (!none && SD.game() === g) renderQuick(); });
 }
 
 // ---------------------------------------------------------------- results (shared)
@@ -84,30 +84,65 @@ async function run(settings, btn) {
 }
 
 // ---------------------------------------------------------------- quick build (guided questions)
-let Q = { total: '', side: '', flow: '', hit: '', cpts: [] };
+let Q = { total: '', side: '', flow: '', hit: '', cpts: [], n: '' };
 const fmtSp = v => v > 0 ? '+' + v : v < 0 ? '−' + (-v) : 'PK';
+// conditioned per-player stats for the user's current picks (null when nothing picked or sims not loaded)
+function live(withHit) {
+  if (!sims || simsFor !== SD.game()) return null;
+  const g = SD.D().games.find(x => x.game_id === SD.game());
+  const sc = { total: Q.total, side: Q.side, flow: Q.flow, hit: withHit ? Q.hit : '' };
+  if (!sc.total && !sc.side && !sc.flow && !sc.hit) return null;
+  const cs = OPT.condition(sims, sc, g);
+  return cs && cs.n >= 100 ? { cs, st: OPT.playerStats(cs) } : { cs, st: null };
+}
+const dl = (v, b) => { const d = v - b; if (Math.abs(d) < 0.05) return ''; return `<em class="${d > 0 ? 'up' : 'dn'}">${d > 0 ? '+' : '−'}${Math.abs(d).toFixed(1)}</em>`; };
 function renderQuick() {
   const g = SD.D().games.find(x => x.game_id === SD.game());
   const awaySp = g.spread_home, homeSp = -g.spread_home; // spread_home > 0 means home favoured
   const opt = (k, v, label, sub) => `<button type="button" class="pick" data-k="${k}" data-v="${esc(v)}" aria-pressed="${Q[k] === v}">${esc(label)}${sub ? `<small>${esc(sub)}</small>` : ''}</button>`;
-  const pool = P.filter(p => p.flex && !/^(O|OUT|IR|D)$/i.test(p.status || '')).sort((a, b) => b.flex - a.flex);
-  $('q-body').innerHTML = `
+  const ok = p => p.flex && !/^(O|OUT|IR|D)$/i.test(p.status || '');
+  const L0 = live(false), L1 = live(true);
+  const you = (L, p) => L && L.st && L.st[p.pid] ? L.st[p.pid] : { med: p.med, ceil: p.ceil };
+  const line = (L, p, m) => { const y = you(L, p); return `<span>Median ${f1(y.med * m)}${dl(y.med * m, p.med * m)} · ceiling ${f1(y.ceil * m)}${dl(y.ceil * m, p.ceil * m)}</span>`; };
+  const pool = P.filter(ok).sort((a, b) => you(L1, b).med - you(L1, a).med);
+  const catchers = P.filter(p => ok(p) && /WR|TE/.test(p.pos) && p.med >= 2).sort((a, b) => you(L0, b).med - you(L0, a).med);
+  $('q-body').innerHTML = `<div class="qwrap"><div>
   <ol class="qs">
    <li><h3>Lean on the total</h3><div class="picks">${opt('total', 'over', 'Over ' + g.total, 'Points for both sides')}${opt('total', 'under', 'Under ' + g.total, 'Defenses, kickers, the run game')}</div></li>
    <li><h3>Which side of the spread do you like?</h3><div class="picks">${opt('side', g.away, g.away + ' ' + fmtSp(awaySp), g.implied_away + ' implied')}${opt('side', g.home, g.home + ' ' + fmtSp(homeSp), g.implied_home + ' implied')}</div></li>
    <li><h3>How does the game play out?</h3><div class="picks">${opt('flow', 'shootout', 'Shootout', 'Both offenses get to their number')}${opt('flow', 'grind', 'Grind', 'Neither offense runs away with it')}</div></li>
    <li><h3>Pick your favorite pass catcher</h3>
-    <div class="cgrid">${P.filter(p => /WR|TE/.test(p.pos) && p.med >= 2 && !/^(O|OUT|IR|D)$/i.test(p.status || '')).sort((a, b) => b.flex - a.flex).map(p => `<button type="button" class="pick cap" data-k="hit" data-v="${esc(p.pid)}" aria-pressed="${Q.hit === p.pid}"><b>${esc(p.name)}</b><span>${esc(p.pos)} ${esc(p.team)} · ${money(p.flex)}</span><span>Median ${f1(p.med)} · ceiling ${f1(p.ceil)}</span></button>`).join('')}</div></li>
+    <div class="cgrid">${catchers.map(p => `<button type="button" class="pick cap" data-k="hit" data-v="${esc(p.pid)}" aria-pressed="${Q.hit === p.pid}"><b>${esc(p.name)}</b><span>${esc(p.pos)} ${esc(p.team)} · ${money(p.flex)}</span>${line(L0, p, 1)}</button>`).join('')}</div></li>
    <li><h3>Pick your 3 favorite captains <span class="sub">(${Q.cpts.length} of 3)</span></h3>
-    <div class="cgrid">${pool.map(p => `<button type="button" class="cap" data-pid="${esc(p.pid)}" aria-pressed="${Q.cpts.includes(p.pid)}"><b>${esc(p.name)}</b><span>${esc(p.pos)} ${esc(p.team)} · CPT ${money(p.cpt)}</span><span>Median ${f1(p.med * 1.5)} · ceiling ${f1(p.ceil * 1.5)}</span></button>`).join('')}</div></li>
+    <div class="cgrid">${pool.map(p => `<button type="button" class="cap" data-pid="${esc(p.pid)}" aria-pressed="${Q.cpts.includes(p.pid)}"><b>${esc(p.name)}</b><span>${esc(p.pos)} ${esc(p.team)} · CPT ${money(p.cpt)}</span>${line(L1, p, 1.5)}</button>`).join('')}</div></li>
+   <li><h3>How many lineups do you want?</h3>
+    <div class="nrow">${[5, 20, 50, 100, 150].map(k => `<button type="button" class="pick nb" data-k="n" data-v="${k}" aria-pressed="${+Q.n === k}">${k}</button>`).join('')}
+    <label class="nin">Or any number, 5 to 150<input id="q-n" type="number" min="5" max="150" inputmode="numeric" value="${esc(Q.n)}"></label></div></li>
   </ol>
-  <div class="ctl"><button class="go" id="q-go" type="button"${ready() ? '' : ' disabled'}>Build 100 lineups</button>
-  <span class="sub" id="q-need">${ready() ? 'Lineups come only from simulated games where your total, spread and game-script picks hit and your pass catcher beats his median. He is in at least 60% of lineups, and each captain leads about a third.' : 'Answer all five to build.'}</span></div>
+  <div class="ctl"><button class="go" id="q-go" type="button"${ready() && (!L1 || L1.st) ? '' : ' disabled'}>${Q.n ? `Build my ${+Q.n} lineups` : 'Build my lineups'}</button>
+  <span class="sub" id="q-need">${ready() ? 'Built only from the simulated games that match your picks, using the projections on the right. Your pass catcher is in at least 60% of lineups, and each captain leads about a third.' : `Answer all six to build (${missing().join(', ')} left).`}</span></div>
+  </div><aside class="live" id="q-live">${livePanel(g, L1)}</aside></div>
   <div id="q-said"></div>`;
 }
-const ready = () => Q.total && Q.side && Q.flow && Q.hit && Q.cpts.length === 3;
+function livePanel(g, L) {
+  if (!L) return `<h3>Your projections</h3><p class="sub">Answer a question and every player's median and ceiling re-forms around the game you expect.</p>`;
+  const { cs, st } = L;
+  if (!st) return `<h3>Your projections</h3><p class="warn">Only ${cs.n} of ${sims.n.toLocaleString()} simulated games match all of these picks. They mostly contradict each other; change one.</p>`;
+  const rows = P.filter(p => p.flex && st[p.pid]).map(p => ({ p, y: st[p.pid] })).sort((a, b) => b.y.med - a.y.med);
+  const mv = rows.slice().sort((a, b) => (b.y.med - b.p.med) - (a.y.med - a.p.med));
+  const chip = r => `<span class="mv">${esc(r.p.name)} ${dl(r.y.med, r.p.med)}</span>`;
+  return `<h3>Your projections</h3>
+  <p class="sub">${Math.round(cs.share * 100)}% of ${sims.n.toLocaleString()} simulated games match your picks.</p>
+  <div class="score"><div><span>${esc(g.away)}</span><b>${f1(cs.awayAvg)}</b><small>Vegas ${f1(g.implied_away)}</small></div><div><span>${esc(g.home)}</span><b>${f1(cs.homeAvg)}</b><small>Vegas ${f1(g.implied_home)}</small></div></div>
+  <div class="movers"><div><small>Rising</small>${mv.filter(r => r.y.med - r.p.med > 0.05).slice(0, 3).map(chip).join('') || '<span class="mv sub">None</span>'}</div><div><small>Falling</small>${mv.filter(r => r.y.med - r.p.med < -0.05).reverse().slice(0, 3).map(chip).join('') || '<span class="mv sub">None</span>'}</div></div>
+  <div class="lt"><table><thead><tr><th>Player</th><th>Median</th><th>Ceiling</th></tr></thead><tbody>${rows.map(({ p, y }) => `<tr><td>${esc(p.name)} <span class="sub">${esc(p.pos)}</span></td><td><b>${f1(y.med)}</b>${dl(y.med, p.med)}</td><td>${f1(y.ceil)}${dl(y.ceil, p.ceil)}</td></tr>`).join('')}</tbody></table></div>
+  <p class="sub">Change is versus the baseline projection for the full range of outcomes.</p>`;
+}
+const missing = () => [['total', 'total'], ['side', 'spread'], ['flow', 'game flow'], ['hit', 'pass catcher']].filter(([k]) => !Q[k]).map(([, t]) => t)
+  .concat(Q.cpts.length === 3 ? [] : ['captains'], Q.n ? [] : ['lineup count']);
+const ready = () => !missing().length;
 function quickSettings() {
-  const S2 = Object.assign(OPT.defaults(), { n: 100, objective: 'sim', randomness: 10, minUnique: 2, maxExpAll: 0.75,
+  const S2 = Object.assign(OPT.defaults(), { n: Math.max(5, Math.min(150, +Q.n || 20)), objective: 'sim', randomness: 10, minUnique: 2, maxExpAll: 0.75,
     script: { total: Q.total, side: Q.side, flow: Q.flow, hit: Q.hit }, cptOnly: Q.cpts.slice(), cptMax: {}, minExp: {} });
   for (const pid of Q.cpts) S2.cptMax[pid] = 0.4;
   S2.minExp[Q.hit] = 0.6;
@@ -207,6 +242,11 @@ function init() {
   $('a-go').onclick = () => run(S, $('a-go'));
   $('a-reset').onclick = () => { S = OPT.defaults(); saveS(); renderAdv(); $('results').innerHTML = ''; };
   $('q-body').addEventListener('click', quickClick);
+  $('q-body').addEventListener('change', e => {
+    if (e.target.id !== 'q-n') return;
+    const v = Math.round(+e.target.value);
+    Q.n = v >= 5 && v <= 150 ? String(v) : ''; store.set('sd-q-' + SD.game(), Q); renderQuick();
+  });
 }
 window.OPTUI = { init, onGame, refresh: () => { gameNow = ''; onGame(); } };
 })();

@@ -144,7 +144,9 @@ function condition(sims, script, game) {
   }
   const P = sims.a.length / sims.n, a = new Int16Array(P * keep.length);
   for (let r = 0; r < P; r++) for (let j = 0; j < keep.length; j++) a[r * keep.length + j] = sims.a[r * sims.n + keep[j]];
-  return { n: keep.length, scale: sims.scale, a, row: sims.row, share: keep.length / sims.n };
+  let hs = 0, as = 0; for (const i of keep) { hs += sims.home[i]; as += sims.away[i]; }
+  return { n: keep.length, scale: sims.scale, a, row: sims.row, share: keep.length / sims.n,
+    homeAvg: keep.length ? hs / keep.length : 0, awayAvg: keep.length ? as / keep.length : 0 };
 }
 // per-player median and 90th percentile inside a (conditioned) sim set
 function playerStats(sims) {
@@ -170,7 +172,7 @@ function optimize(P, S, sims, seed, game) {
   let cands = scoreAll(enumerate(P, S), S, sims), total = cands.length, refills = 0;
   if (!cands.length) return { lineups: [], msg: 'No valid lineup fits these rules. Loosen locks, salary or stacking rules.' };
   const rng = mulberry(seed || 1), out = [], cnt = {}, N = S.n;
-  const cpc = {}, capC = pid => S.cptMax && S.cptMax[pid] != null ? Math.floor(S.cptMax[pid] * N + 1e-9) : Infinity;
+  const cpc = {}, capC = pid => S.cptMax && S.cptMax[pid] != null ? Math.ceil(S.cptMax[pid] * N - 1e-9) : Infinity;
   const cap = pid => Math.floor(((S.maxExp[pid] != null ? S.maxExp[pid] : S.maxExpAll)) * N + 1e-9);
   const ids = L => [L.c.pid, ...L.F.map(p => p.pid)];
   for (let i = 0; i < N; i++) {
@@ -268,5 +270,5 @@ function parsePrompt(text, P, teams) {
   return { S, said, miss };
 }
 
-root.OPT = { defaults, optimize, parsePrompt, enumerate, condition, CAP };
+root.OPT = { defaults, optimize, parsePrompt, enumerate, condition, playerStats, CAP };
 })(typeof window !== 'undefined' ? window : globalThis);

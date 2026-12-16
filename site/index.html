@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Showdown optimizer</title>
-<meta name="claude:search" content="NFL single-game showdown DFS projections and lineup optimizer for each primetime and standalone game. Sort players by median, ceiling or value, answer five quick questions (total, spread, game flow, pass catcher, captains) to build 100 correlated lineups, or use the full optimizer with locks, exposures and stacking rules. A clean white app panel framed by neutral gray margins.">
+<meta name="claude:search" content="NFL single-game showdown DFS projections and lineup optimizer for each primetime and standalone game. Sort players by median, ceiling or value, answer six quick questions (total, spread, game flow, pass catcher, captains, how many lineups) and watch every projection update before building 5 to 150 correlated lineups, or use the full optimizer with locks, exposures and stacking rules. A clean white app panel framed by neutral gray margins.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
 /* Theme: change --acc (accent, e.g. a green like #1f7a4d) and --side (page margins) to restyle everything. */
-:root{color-scheme:light dark;--side:light-dark(#e4e2de,#101112);--bg:light-dark(#fff,#1a1b1d);--soft:light-dark(#f6f5f3,#222326);--ink:light-dark(#18181b,#ececee);--mute:light-dark(#6b6a67,#9b9ba1);--rule:light-dark(#e6e4e0,#2e3034);--line:light-dark(#d6d3ce,#3a3c41);--acc:#c4472d;--acc2:light-dark(var(--acc),color-mix(in srgb,var(--acc) 70%,#fff));--accs:color-mix(in srgb,var(--acc) 10%,var(--bg));--sel:light-dark(#18181b,#ececee);--seltx:light-dark(#fff,#18181b);--r:10px}
+:root{color-scheme:light dark;--side:light-dark(#e4e2de,#101112);--bg:light-dark(#fff,#1a1b1d);--soft:light-dark(#f6f5f3,#222326);--ink:light-dark(#18181b,#ececee);--mute:light-dark(#6b6a67,#9b9ba1);--rule:light-dark(#e6e4e0,#2e3034);--line:light-dark(#d6d3ce,#3a3c41);--acc:#c4472d;--acc2:light-dark(var(--acc),color-mix(in srgb,var(--acc) 70%,#fff));--accs:color-mix(in srgb,var(--acc) 10%,var(--bg));--sel:light-dark(#18181b,#ececee);--seltx:light-dark(#fff,#18181b);--r:10px;--up:light-dark(#1d7f46,#4cc27f);--dn:light-dark(#b8432b,#f07a5f)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0}
@@ -115,6 +115,26 @@ button.go:disabled{opacity:.45;cursor:default;filter:none}
 .salbar.ok{border:1px solid var(--rule);background:var(--soft)}
 .sbt{flex:1 1 320px;display:flex;flex-direction:column;gap:2px}.sbt b{font-size:15px}
 .salbar label.up{background:var(--acc);color:#fff;border:0;font-weight:600}.salbar.ok label.up{background:var(--bg);color:var(--ink);border:1px solid var(--line)}
+.qwrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,360px);gap:20px;align-items:start}
+@media(max-width:900px){.qwrap{grid-template-columns:minmax(0,1fr)}.live{position:static!important;max-height:none!important}}
+.live{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto;background:var(--bg);border:1px solid var(--rule);border-radius:14px;padding:16px 18px;box-shadow:0 6px 24px rgba(0,0,0,.05)}
+.live h3{margin:0 0 4px;font-size:17px}
+.live .warn{color:var(--dn);font-weight:600;font-size:14px}
+.score{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}
+.score div{background:var(--soft);border-radius:var(--r);padding:8px 12px;display:flex;flex-direction:column}
+.score span{font-size:13px;color:var(--mute);font-weight:600}.score b{font-size:26px;line-height:1.1}.score small{font-size:12px;color:var(--mute)}
+.movers{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
+.movers small{display:block;font-size:12px;color:var(--mute);font-weight:600;margin-bottom:2px}
+.mv{display:block;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+em.up,em.dn{font-style:normal;font-size:12px;font-weight:700;margin-left:4px}
+em.up{color:var(--up)}em.dn{color:var(--dn)}
+.lt{border:1px solid var(--rule);border-radius:var(--r);overflow:hidden;margin-bottom:8px}
+.lt th,.lt td{padding:6px 8px;font-size:13px}.lt td:first-child{font-weight:500;white-space:normal}
+.cap[aria-pressed=true] em.up,.cap[aria-pressed=true] em.dn{filter:none}
+.nrow{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end}
+.nb{min-width:72px;text-align:center;font-size:19px}
+.nin{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;color:var(--mute);margin-left:8px}
+.nin input{font:inherit;font-size:18px;font-weight:600;width:120px;min-height:52px;padding:0 12px;border:1px solid var(--line);border-radius:var(--r);background:var(--bg);color:var(--ink)}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
