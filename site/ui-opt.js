@@ -38,7 +38,7 @@ function onGame() {
   for (const id of ['q-body', 'a-body']) $(id).hidden = none;
   Q = Object.assign({ total: '', side: '', flow: '', hit: '', cpts: [] }, store.get('sd-q-' + g) || {});
   if (Q.hit && !P.some(p => p.pid === Q.hit)) Q.hit = '';
-  Q.cpts = Q.cpts.filter(pid => P.some(p => p.pid === pid && p.flex >= 5000));
+  Q.cpts = Q.cpts.filter(pid => P.some(p => p.pid === pid && p.flex));
   renderAdv(); if (!none) renderQuick(); $('results').innerHTML = '';
   loadSims(g);
 }
@@ -90,7 +90,7 @@ function renderQuick() {
   const g = SD.D().games.find(x => x.game_id === SD.game());
   const awaySp = g.spread_home, homeSp = -g.spread_home; // spread_home > 0 means home favoured
   const opt = (k, v, label, sub) => `<button type="button" class="pick" data-k="${k}" data-v="${esc(v)}" aria-pressed="${Q[k] === v}">${esc(label)}${sub ? `<small>${esc(sub)}</small>` : ''}</button>`;
-  const pool = P.filter(p => p.flex >= 5000 && p.med >= 3 && !/^(O|OUT|IR|D)$/i.test(p.status || '')).sort((a, b) => b.flex - a.flex);
+  const pool = P.filter(p => p.flex && !/^(O|OUT|IR|D)$/i.test(p.status || '')).sort((a, b) => b.flex - a.flex);
   $('q-body').innerHTML = `
   <ol class="qs">
    <li><h3>Lean on the total</h3><div class="picks">${opt('total', 'over', 'Over ' + g.total, 'Points for both sides')}${opt('total', 'under', 'Under ' + g.total, 'Defenses, kickers, the run game')}</div></li>
@@ -98,7 +98,7 @@ function renderQuick() {
    <li><h3>How does the game play out?</h3><div class="picks">${opt('flow', 'shootout', 'Shootout', 'Both offenses get to their number')}${opt('flow', 'grind', 'Grind', 'Neither offense runs away with it')}</div></li>
    <li><h3>Pick your favorite pass catcher</h3>
     <div class="cgrid">${P.filter(p => /WR|TE/.test(p.pos) && p.med >= 2 && !/^(O|OUT|IR|D)$/i.test(p.status || '')).sort((a, b) => b.flex - a.flex).map(p => `<button type="button" class="pick cap" data-k="hit" data-v="${esc(p.pid)}" aria-pressed="${Q.hit === p.pid}"><b>${esc(p.name)}</b><span>${esc(p.pos)} ${esc(p.team)} · ${money(p.flex)}</span><span>Median ${f1(p.med)} · ceiling ${f1(p.ceil)}</span></button>`).join('')}</div></li>
-   <li><h3>Pick your 3 favorite captains <span class="sub">(${Q.cpts.length} of 3, $5,000+ salary)</span></h3>
+   <li><h3>Pick your 3 favorite captains <span class="sub">(${Q.cpts.length} of 3)</span></h3>
     <div class="cgrid">${pool.map(p => `<button type="button" class="cap" data-pid="${esc(p.pid)}" aria-pressed="${Q.cpts.includes(p.pid)}"><b>${esc(p.name)}</b><span>${esc(p.pos)} ${esc(p.team)} · CPT ${money(p.cpt)}</span><span>Median ${f1(p.med * 1.5)} · ceiling ${f1(p.ceil * 1.5)}</span></button>`).join('')}</div></li>
   </ol>
   <div class="ctl"><button class="go" id="q-go" type="button"${ready() ? '' : ' disabled'}>Build 100 lineups</button>

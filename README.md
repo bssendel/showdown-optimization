@@ -34,7 +34,7 @@ One-time setup: repo Settings > Pages > Source: **GitHub Actions**. Run it now f
 ## Optimizer
 Two modes on the page, both using the same engine (`site/opt.js`, UI in `site/ui-opt.js`):
 - **Quick build**: five questions (over or under the total, which side of the spread, shootout or grind,
-  favorite pass catcher, three favorite captains at $5,000+). It builds 100 lineups using only the simulated
+  favorite pass catcher, any three favorite captains). It builds 100 lineups using only the simulated
   games where all the picks hit (pass catcher at or above his median), pass catcher in 60%+ of lineups, each
   captain capped at 40%, 10% randomness, 2+ unique players, 75% max exposure.
   Shootout = both teams finish within 3 points of their implied total or better; grind = neither finishes more
