@@ -48,9 +48,14 @@ them against 8,000 correlated game sims (optionally only the ones matching the g
 greedily under exposure and uniqueness limits. "Copy DK upload CSV" gives DraftKings' bulk upload format.
 
 ## Salaries
-Salaries come only from DraftKings' own CSV export, uploaded on the page (nothing is fetched from DraftKings).
-On DraftKings, open a Showdown contest for the game, Draft Team, then Export to CSV. Upload it with the button under
-the matchup. The page detects which game it is from the teams, and keeps it in your browser for next time.
+The build pulls DraftKings showdown salaries automatically (`pipeline/fetch_dk_salaries.py`) and the site preloads them.
+
+**Fallback when the pull misses a game:** drop DraftKings' salary CSV into the `salaries/` folder. In the browser:
+open the repo on GitHub, click into `salaries`, then Add file > Upload files, drag in the CSV, and click Commit changes.
+The site rebuilds in about 3 minutes and that game's salaries come from your CSV. Get the CSV on DraftKings by
+opening a Showdown contest for the game, Draft Team, then Export to CSV.
+
+Viewers can also upload their own CSV on the page; it overrides the preloaded salaries in their browser only.
 
 ## Limits
 No weather, no news after the latest nflverse weekly roster/injury report, starting QB =

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Showdown optimizer</title>
-<meta name="claude:search" content="NFL single-game showdown DFS projections and lineup optimizer for each primetime and standalone game. Upload a DraftKings salary CSV, sort players by median, ceiling or value, answer five quick questions (total, spread, game flow, pass catcher, captains) to build 100 correlated lineups, or use the full optimizer with locks, exposures and stacking rules. A clean white app panel framed by neutral gray margins.">
+<meta name="claude:search" content="NFL single-game showdown DFS projections and lineup optimizer for each primetime and standalone game. Sort players by median, ceiling or value, answer five quick questions (total, spread, game flow, pass catcher, captains) to build 100 correlated lineups, or use the full optimizer with locks, exposures and stacking rules. A clean white app panel framed by neutral gray margins.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -130,11 +130,11 @@ button.go:disabled{opacity:.45;cursor:default;filter:none}
 </div></header>
 <main class="band" style="padding-top:0"><div class="wrap">
 <section id="v-quick" hidden>
-<p id="q-none" class="sub" hidden>Upload this game's DraftKings salary CSV above to build lineups.</p>
+<p id="q-none" class="sub" hidden>No DraftKings salaries for this game yet. They load automatically once DraftKings posts the slate, or upload the CSV above.</p>
 <div id="q-body"></div>
 </section>
 <section id="v-adv" hidden>
-<p id="a-none" class="sub" hidden>Upload this game's DraftKings salary CSV above to build lineups.</p>
+<p id="a-none" class="sub" hidden>No DraftKings salaries for this game yet. They load automatically once DraftKings posts the slate, or upload the CSV above.</p>
 <div id="a-body">
 <div class="set" id="a-set"></div>
 <div class="ctl"><button class="go" id="a-go" type="button">Build lineups</button><button class="plain" id="a-reset" type="button">Reset settings</button></div>
@@ -210,10 +210,10 @@ const sortBy=k=>{if(k===sortKey)asc=!asc;else{sortKey=k;asc=['player','pos','tea
 $('hd').onclick=e=>{const t=e.target.closest('th');if(t)sortBy(t.dataset.k)};
 $('hd').onkeydown=e=>{const t=e.target.closest('th');if(t&&(e.key==='Enter'||e.key===' ')){e.preventDefault();sortBy(t.dataset.k)}};
 function parseCSV(t){const out=[];let row=[],cur='',q=false;for(let i=0;i<t.length;i++){const c=t[i];if(q){if(c=='"'){if(t[i+1]=='"'){cur+='"';i++}else q=false}else cur+=c}else if(c=='"')q=true;else if(c==','){row.push(cur);cur=''}else if(c=='\n'||c=='\r'){if(c=='\r'&&t[i+1]=='\n')i++;row.push(cur);out.push(row);row=[];cur=''}else cur+=c}if(cur||row.length){row.push(cur);out.push(row)}return out}
-const HOWTO='On DraftKings, open a Showdown contest for this game, click Draft Team, then Export to CSV (or "Export lineups to CSV" from My Contests). Upload that file here; it stays in this browser.';
+const HOWTO='To add them yourself: on DraftKings, open a Showdown contest for this game, click Draft Team, then Export to CSV (or "Export lineups to CSV" from My Contests). Upload that file here; it stays in this browser.';
 function salbar(){const g=SAL[game],n=g?Object.keys(g).filter(k=>k!=='__src').length:0;
  $('salbar').classList.toggle('ok',!!n);$('sb-t').textContent=n?`Salaries loaded: ${n} players`:'Add DraftKings salaries for this game';
- $('sb-s').textContent=n?(g.__src||'')+' Upload again to replace.':HOWTO;$('sb-btn').firstChild.textContent=n?'Replace CSV':'Upload salary CSV'}
+ $('sb-s').textContent=n?(g.__src||'')+' Upload your own DraftKings CSV to replace them.':'DraftKings has not posted this slate yet; they appear here automatically once it does. '+HOWTO;$('sb-btn').firstChild.textContent=n?'Replace CSV':'Upload salary CSV'}
 $('sal').onchange=async e=>{
  const f=e.target.files[0];if(!f)return;const R=parseCSV(await f.text());e.target.value='';const h=R.shift().map(s=>s.trim().toLowerCase());
  const iN=h.indexOf('name'),iP=h.indexOf('roster position'),iS=h.indexOf('salary'),iPos=h.indexOf('position'),iT=h.indexOf('teamabbrev'),iID=h.indexOf('id');
@@ -239,6 +239,10 @@ document.querySelector('.views').onclick=e=>{const b=e.target.closest('button');
 window.SD={D:()=>D,game:()=>game,SAL:()=>SAL,norm,view};
 window.OPTUI&&OPTUI.init();
 fetch('projections.json').then(r=>r.json()).then(async j=>{D=j;
+ const S=await fetch('salaries.json').then(r=>r.ok?r.json():{}).catch(()=>({}));
+ for(const [gid,v] of Object.entries(S||{})){const g={};for(const p of v.players||[]){const k=p.pos==='DST'?norm(p.team)+'dst':norm(p.name);g[k]={cpt:p.cpt,flex:p.flex,status:p.status,cpt_id:p.cpt_id,flex_id:p.flex_id}}
+  g.__src='Preloaded from DraftKings.';SAL[gid]=g}
+ // a viewer's own upload overrides the preloaded salaries for that game
  for(const x of j.games){try{const g=JSON.parse(localStorage.getItem('sd-sal-'+x.game_id));if(g)SAL[x.game_id]=g}catch(_){}}
  $('stamp').textContent=`DraftKings scoring. Median and ${j.ceiling_pct}th-percentile ceiling from ${j.sims.toLocaleString()} simulations of each game. Stats through week ${j.data_through_week}; built ${j.generated}.`;
  addEventListener('hashchange',route);route();let v='proj';try{v=localStorage.getItem('sd-view')||'proj'}catch(_){}view(v)}).catch(()=>{$('stamp').textContent='Could not load projections.json.'});

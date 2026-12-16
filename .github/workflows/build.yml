@@ -29,6 +29,8 @@ jobs:
       - run: pip install -r requirements.txt
       - name: Build projections (fresh nflverse data)
         run: python pipeline/build_projections.py --refresh --sims 20000
+      - name: DraftKings salaries (auto pull + any CSVs in salaries/)
+        run: python pipeline/fetch_dk_salaries.py
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
