@@ -47,7 +47,7 @@ Two modes on the page, both using the same engine (`site/opt.js`, UI in `site/ui
   your own projections.
 The engine enumerates every valid 1 CPT + 5 FLEX lineup with branch-and-bound, keeps the best 5,000, scores
 them against 16,000 correlated game sims (optionally only the ones matching the game script) (`site/sims/*.json`, written by the build), then picks lineups
-greedily under exposure and uniqueness limits. "Copy DK upload CSV" gives DraftKings' bulk upload format.
+greedily under exposure and uniqueness limits. Each lineup card is labelled with its build style: players from the captain's team (captain included) - players from the other team, e.g. 4-2; a summary of styles sits above the cards. "Copy DK upload CSV" gives DraftKings' bulk upload format.
 
 ## Salaries
 The build pulls DraftKings showdown salaries automatically (`pipeline/fetch_dk_salaries.py`) and the site preloads them.
