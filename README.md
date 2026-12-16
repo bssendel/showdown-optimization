@@ -33,8 +33,8 @@ One-time setup: repo Settings > Pages > Source: **GitHub Actions**. Run it now f
 
 ## Optimizer
 Two modes on the page, both using the same engine (`site/opt.js`, UI in `site/ui-opt.js`):
-- **Quick build**: six questions (over or under the total, which side of the spread, shootout or grind,
-  favorite pass catcher, any three favorite captains, how many lineups from 5 to 150). As each pick is made, a
+- **Quick build**: seven questions (over or under the total, which side of the spread, shootout or grind,
+  favorite pass catcher, 1-2 upper-salary-tier fades or none, any three favorite captains, how many lineups from 5 to 150). Fades = sims where each faded player finishes below his median, and at most 15% exposure. As each pick is made, a
   "Your projections" panel recomputes every player's median and ceiling from only the matching simulations and
   shows the change from baseline. It builds the chosen number of lineups using only the simulated
   games where all the picks hit (pass catcher at or above his median), pass catcher in 60%+ of lineups, each
@@ -46,7 +46,7 @@ Two modes on the page, both using the same engine (`site/opt.js`, UI in `site/ui
   game script (over/under, side that covers), captain positions, QB-stack and no-opposing-DST rules, team rules, locks (any/CPT/FLEX), excludes and
   your own projections.
 The engine enumerates every valid 1 CPT + 5 FLEX lineup with branch-and-bound, keeps the best 5,000, scores
-them against 8,000 correlated game sims (optionally only the ones matching the game script) (`site/sims/*.json`, written by the build), then picks lineups
+them against 16,000 correlated game sims (optionally only the ones matching the game script) (`site/sims/*.json`, written by the build), then picks lineups
 greedily under exposure and uniqueness limits. "Copy DK upload CSV" gives DraftKings' bulk upload format.
 
 ## Salaries

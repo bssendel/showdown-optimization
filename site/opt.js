@@ -11,7 +11,7 @@ function defaults() {
   return { n: 20, objective: 'sim', blend: 0.5, randomness: 0, minUnique: 1, maxExpAll: 1, minSal: 0, maxSal: CAP,
     maxPerTeam: 5, cptPos: { QB: true, RB: true, WR: true, TE: true, K: true, DST: true },
     qbStack: false, noOppDst: false, locks: {}, excl: {}, minExp: {}, maxExp: {}, proj: {}, groups: [],
-    cptOnly: [], cptMax: {}, script: { total: '', side: '', flow: '', hit: '' } };
+    cptOnly: [], cptMax: {}, script: { total: '', side: '', flow: '', hit: '', fades: [] } };
 }
 
 // value a player contributes in a slot under the objective's linear proxy
@@ -122,8 +122,11 @@ function scoreAll(cands, S, sims) {
 // Keep only the simulated games that match the user's game-script picks.
 // script.total: 'over'|'under' vs the Vegas total; script.side: team abbr that covers the spread.
 function condition(sims, script, game) {
-  if (!sims || !sims.home || !script || (!script.total && !script.side && !script.flow && !script.hit)) return null;
+  const fades = (script && script.fades || []).filter(pid => sims && sims.row[pid] != null);
+  if (!sims || !sims.home || !script || (!script.total && !script.side && !script.flow && !script.hit && !fades.length)) return null;
   const keep = [];
+  // fades: the user's bust calls = games where each faded player finishes below his own median
+  const fr = fades.map(pid => { const o = sims.row[pid] * sims.n, v = Array.from(sims.a.subarray(o, o + sims.n)).sort((x, y) => x - y); return [o, v[Math.floor(sims.n / 2)]]; });
   // hit: a player's good games = at or above his own median across all sims
   let hr = null, hmed = 0;
   if (script.hit && sims.row[script.hit] != null) {
@@ -140,6 +143,7 @@ function condition(sims, script, game) {
     if (script.flow === 'shootout' && !(h >= game.implied_home - 3 && a >= game.implied_away - 3)) continue;
     if (script.flow === 'grind' && !(h <= game.implied_home + 3 && a <= game.implied_away + 3)) continue;
     if (hr != null && !(sims.a[hr + i] >= hmed)) continue;
+    if (fr.some(([o, m]) => !(sims.a[o + i] < m))) continue;
     keep.push(i);
   }
   const P = sims.a.length / sims.n, a = new Int16Array(P * keep.length);
