@@ -37,6 +37,7 @@ function onGame() {
   for (const id of ['q-none', 'a-none']) $(id).hidden = !none;
   for (const id of ['q-body', 'a-body']) $(id).hidden = none;
   Q = Object.assign({ total: '', side: '', flow: '', hit: '', fades: [], fadeDone: false, cpts: [], n: '' }, store.get('sd-q-' + g) || {});
+  Q.flow = ''; // game-flow question removed from Quick build
   Q.fades = (Q.fades || []).filter(pid => P.some(p => p.pid === pid));
   if (Q.hit && !P.some(p => p.pid === Q.hit)) Q.hit = '';
   Q.cpts = Q.cpts.filter(pid => P.some(p => p.pid === pid && p.flex));
@@ -120,7 +121,6 @@ function renderQuick() {
   <ol class="qs">
    <li><h3>Lean on the total</h3><div class="picks">${opt('total', 'over', 'Over ' + g.total, 'Points for both sides')}${opt('total', 'under', 'Under ' + g.total, 'Defenses, kickers, the run game')}</div></li>
    <li><h3>Which side of the spread do you like?</h3><div class="picks">${opt('side', g.away, g.away + ' ' + fmtSp(awaySp), g.implied_away + ' implied')}${opt('side', g.home, g.home + ' ' + fmtSp(homeSp), g.implied_home + ' implied')}</div></li>
-   <li><h3>How does the game play out?</h3><div class="picks">${opt('flow', 'shootout', 'Shootout', 'Points everywhere, led by the passing game and pass-catching backs')}${opt('flow', 'grind', 'Grind', 'Points are scarce: kickers, defenses and running backs, built for floor')}</div></li>
    <li><h3>Pick your favorite pass catcher</h3>
     <div class="cgrid">${catchers.map(p => `<button type="button" class="pick cap" data-k="hit" data-v="${esc(p.pid)}" aria-pressed="${Q.hit === p.pid}"><b>${esc(p.name)}</b><span>${esc(p.pos)} ${esc(p.team)} · ${money(p.flex)}</span>${line(L0, p, 1)}</button>`).join('')}</div></li>
    <li><h3>Any fades in the upper salary tier? <span class="sub">(pick 1 or 2, or none)</span></h3>
@@ -133,7 +133,7 @@ function renderQuick() {
     <label class="nin">Or any number, 5 to 150<input id="q-n" type="number" min="5" max="150" inputmode="numeric" value="${esc(Q.n)}"></label></div></li>
   </ol>
   <div class="ctl"><button class="go" id="q-go" type="button"${ready() && (!L1 || L1.st) ? '' : ' disabled'}>${Q.n ? `Build my ${+Q.n} lineups` : 'Build my lineups'}</button>
-  <span class="sub" id="q-need">${ready() ? 'Built only from the simulated games that match your picks, using the projections on the right. Your pass catcher is in at least 60% of lineups, your fades in at most 15%, and each captain leads about a third.' + (Q.flow === 'grind' ? ' Grind: every lineup has a kicker or defense, or else a running back from each team, and is ranked by its simulated median, not its ceiling.' : '') : `Answer all seven to build (${missing().join(', ')} left).`}</span></div>
+  <span class="sub" id="q-need">${ready() ? 'Built only from the simulated games where your total and spread picks hit, using the projections on the right. Your pass catcher is in at least 60% of lineups, your fades in at most 15%, and each captain leads about a third.' + (Q.flow === 'grind' ? ' Grind: every lineup has a kicker or defense, or else a running back from each team, and is ranked by its simulated median, not its ceiling.' : '') : `Answer all six to build (${missing().join(', ')} left).`}</span></div>
   </div><aside class="live" id="q-live">${livePanel(g, L1)}</aside></div>
   <div id="q-said"></div>`;
 }
@@ -151,7 +151,7 @@ function livePanel(g, L) {
   <div class="lt"><table><thead><tr><th>Player</th><th>Median</th><th>Ceiling</th></tr></thead><tbody>${rows.map(({ p, y }) => `<tr><td>${esc(p.name)} <span class="sub">${esc(p.pos)}</span></td><td><b>${f1(y.med)}</b>${dl(y.med, p.med)}</td><td>${f1(y.ceil)}${dl(y.ceil, p.ceil)}</td></tr>`).join('')}</tbody></table></div>
   <p class="sub">Change is versus the baseline projection for the full range of outcomes.</p>`;
 }
-const missing = () => [['total', 'total'], ['side', 'spread'], ['flow', 'game flow'], ['hit', 'pass catcher']].filter(([k]) => !Q[k]).map(([, t]) => t)
+const missing = () => [['total', 'total'], ['side', 'spread'], ['hit', 'pass catcher']].filter(([k]) => !Q[k]).map(([, t]) => t)
   .concat(Q.fadeDone ? [] : ['fades'], Q.cpts.length === 3 ? [] : ['captains'], Q.n ? [] : ['lineup count']);
 const ready = () => !missing().length;
 // each team's main quarterback (highest projection) for the shootout definition
