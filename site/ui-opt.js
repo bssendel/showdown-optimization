@@ -112,7 +112,7 @@ function renderQuick() {
   const ok = p => p.flex && !/^(O|OUT|IR|D)$/i.test(p.status || '');
   const L0 = live(false), L1 = live(true);
   const you = (L, p) => L && L.st && L.st[p.pid] ? L.st[p.pid] : { med: p.med, ceil: p.ceil };
-  const line = (L, p, m) => { const y = you(L, p); return `<span>Median ${f1(y.med * m)}${dl(y.med * m, p.med * m)} · ceiling ${f1(y.ceil * m)}${dl(y.ceil * m, p.ceil * m)}</span>`; };
+  const line = (L, p, m) => { const y = you(L, p); return `<span class="nums"><span>Median <b>${f1(y.med * m)}</b>${dl(y.med * m, p.med * m)}</span><span>Ceiling <b>${f1(y.ceil * m)}</b>${dl(y.ceil * m, p.ceil * m)}</span></span>`; };
   const pool = P.filter(p => ok(p) && !Q.fades.includes(p.pid)).sort((a, b) => you(L1, b).med - you(L1, a).med);
   const top = P.filter(p => ok(p) && p.pos !== 'DST' && p.pos !== 'K').sort((a, b) => b.flex - a.flex);
   const tier = top.filter(p => p.flex >= 7000).length >= 4 ? top.filter(p => p.flex >= 7000).slice(0, 10) : top.slice(0, 6);
@@ -137,8 +137,16 @@ function renderQuick() {
   </div><aside class="live" id="q-live">${livePanel(g, L1)}</aside></div>
   <div id="q-said"></div>`;
 }
+const KEY = `<details class="key" open><summary>Key: how to read these numbers</summary><dl>
+  <div><dt><b>22.9</b></dt><dd><b>Median.</b> The middle outcome: half the simulated games score above it, half below. Think of it as a typical game.</dd></div>
+  <div><dt><em class="up">+7.9</em></dt><dd><b>Change in median from your picks.</b> How far your answers moved that player compared with the baseline projection (all possible games).</dd></div>
+  <div><dt><b>32.7</b></dt><dd><b>Ceiling.</b> A big game: only 1 in 10 simulated games beats it (the 90th percentile).</dd></div>
+  <div><dt><em class="dn">−2.1</em></dt><dd><b>Change in ceiling from your picks.</b> How much your answers raised or lowered that big-game outcome.</dd></div>
+  <div><dt><span class="sw up"></span><span class="sw dn"></span></dt><dd>Green means your picks help the player, red means they hurt. No number means no real change.</dd></div>
+  <div><dt>CPT</dt><dd>Captain cards show captain points: the same numbers × 1.5.</dd></div>
+ </dl></details>`;
 function livePanel(g, L) {
-  if (!L) return `<h3>Your projections</h3><p class="sub">Answer a question and every player's median and ceiling re-forms around the game you expect.</p>`;
+  if (!L) return `<h3>Your projections</h3><p class="sub">Answer a question and every player's median and ceiling re-forms around the game you expect.</p>${KEY}`;
   const { cs, st } = L;
   if (!st) return `<h3>Your projections</h3><p class="warn">Only ${cs.n} of ${sims.n.toLocaleString()} simulated games match all of these picks. They mostly contradict each other; change one.</p>`;
   const rows = P.filter(p => p.flex && st[p.pid]).map(p => ({ p, y: st[p.pid] })).sort((a, b) => b.y.med - a.y.med);
@@ -148,8 +156,9 @@ function livePanel(g, L) {
   <p class="sub">${Math.round(cs.share * 100)}% of ${sims.n.toLocaleString()} simulated games match your picks.</p>
   <div class="score"><div><span>${esc(g.away)}</span><b>${f1(cs.awayAvg)}</b><small>Vegas ${f1(g.implied_away)}</small></div><div><span>${esc(g.home)}</span><b>${f1(cs.homeAvg)}</b><small>Vegas ${f1(g.implied_home)}</small></div></div>
   <div class="movers"><div><small>Rising</small>${mv.filter(r => r.y.med - r.p.med > 0.05).slice(0, 3).map(chip).join('') || '<span class="mv sub">None</span>'}</div><div><small>Falling</small>${mv.filter(r => r.y.med - r.p.med < -0.05).reverse().slice(0, 3).map(chip).join('') || '<span class="mv sub">None</span>'}</div></div>
-  <div class="lt"><table><thead><tr><th>Player</th><th>Median</th><th>Ceiling</th></tr></thead><tbody>${rows.map(({ p, y }) => `<tr><td>${esc(p.name)} <span class="sub">${esc(p.pos)}</span></td><td><b>${f1(y.med)}</b>${dl(y.med, p.med)}</td><td>${f1(y.ceil)}${dl(y.ceil, p.ceil)}</td></tr>`).join('')}</tbody></table></div>
-  <p class="sub">Change is versus the baseline projection for the full range of outcomes.</p>`;
+  ${KEY}
+  <div class="lt"><table><thead><tr><th>Player</th><th title="Middle outcome in the games that match your picks">Median</th><th title="Change in median from your picks">+/−</th><th title="90th-percentile outcome in the games that match your picks">Ceiling</th><th title="Change in ceiling from your picks">+/−</th></tr></thead><tbody>${rows.map(({ p, y }) => `<tr><td>${esc(p.name)} <span class="sub">${esc(p.pos)}</span></td><td><b>${f1(y.med)}</b></td><td>${dl(y.med, p.med) || '<span class="sub">–</span>'}</td><td>${f1(y.ceil)}</td><td>${dl(y.ceil, p.ceil) || '<span class="sub">–</span>'}</td></tr>`).join('')}</tbody></table></div>
+  <p class="sub">+/− compares each number with the baseline projection before your picks.</p>`;
 }
 const missing = () => [['total', 'total'], ['side', 'spread'], ['hit', 'pass catcher']].filter(([k]) => !Q[k]).map(([, t]) => t)
   .concat(Q.fadeDone ? [] : ['fades'], Q.cpts.length === 3 ? [] : ['captains'], Q.n ? [] : ['lineup count']);
