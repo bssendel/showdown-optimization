@@ -122,7 +122,7 @@ function renderQuick() {
   <ol class="qs">
    <li><h3>Lean on the total</h3><div class="picks">${opt('total', 'over', 'Over ' + g.total, 'Points for both sides')}${opt('total', 'under', 'Under ' + g.total, 'Defenses, kickers, the run game')}</div></li>
    <li><h3>Which side of the spread do you like?</h3><div class="picks">${opt('side', g.away, g.away + ' ' + fmtSp(awaySp), g.implied_away + ' implied')}${opt('side', g.home, g.home + ' ' + fmtSp(homeSp), g.implied_home + ' implied')}</div></li>
-   <li><h3>Pick up to 3 skill players you like <span class="sub">(QB, RB, WR or TE · ${Q.likes.length} of 3)</span></h3>
+   <li><h3>Offensive player <span class="sub">(pick up to 3 you like: QB, RB, WR or TE · ${Q.likes.length} of 3)</span></h3>
     <div class="cgrid">${catchers.map(p => `<button type="button" class="cap like" data-like="${esc(p.pid)}" aria-pressed="${Q.likes.includes(p.pid)}"><b>${esc(p.name)}</b><span>${esc(p.pos)} ${esc(p.team)} · ${money(p.flex)}</span>${line(L0, p, 1)}</button>`).join('')}</div></li>
    <li><h3>Any fades in the upper salary tier? <span class="sub">(pick 1 or 2, or none)</span></h3>
     <div class="cgrid">${tier.filter(p => !Q.likes.includes(p.pid)).map(p => `<button type="button" class="cap fade" data-fade="${esc(p.pid)}" aria-pressed="${Q.fades.includes(p.pid)}"><b>${esc(p.name)}</b><span>${esc(p.pos)} ${esc(p.team)} · ${money(p.flex)}</span>${line(L0, p, 1)}</button>`).join('')}
@@ -161,7 +161,7 @@ function livePanel(g, L) {
   <div class="lt"><table><thead><tr><th>Player</th><th title="Middle outcome in the games that match your picks">Median</th><th title="Change in median from your picks">+/−</th><th title="90th-percentile outcome in the games that match your picks">Ceiling</th><th title="Change in ceiling from your picks">+/−</th></tr></thead><tbody>${rows.map(({ p, y }) => `<tr><td>${esc(p.name)} <span class="sub">${esc(p.pos)}</span></td><td><b>${f1(y.med)}</b></td><td>${dl(y.med, p.med) || '<span class="sub">–</span>'}</td><td>${f1(y.ceil)}</td><td>${dl(y.ceil, p.ceil) || '<span class="sub">–</span>'}</td></tr>`).join('')}</tbody></table></div>
   <p class="sub">+/− compares each number with the baseline projection before your picks.</p>`;
 }
-const missing = () => [['total', 'total'], ['side', 'spread']].filter(([k]) => !Q[k]).map(([, t]) => t).concat(Q.likes.length ? [] : ['players you like'])
+const missing = () => [['total', 'total'], ['side', 'spread']].filter(([k]) => !Q[k]).map(([, t]) => t).concat(Q.likes.length ? [] : ['offensive player'])
   .concat(Q.fadeDone ? [] : ['fades'], Q.cpts.length === 3 ? [] : ['captains'], Q.n ? [] : ['lineup count']);
 const ready = () => !missing().length;
 // each team's main quarterback (highest projection) for the shootout definition
