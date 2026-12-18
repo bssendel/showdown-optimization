@@ -129,17 +129,19 @@ function scoreAll(cands, S, sims) {
 // script.total: 'over'|'under' vs the Vegas total; script.side: team abbr that covers the spread.
 function condition(sims, script, game) {
   const fades = (script && script.fades || []).filter(pid => sims && sims.row[pid] != null);
-  if (!sims || !sims.home || !script || (!script.total && !script.side && !script.flow && !script.hit && !fades.length)) return null;
+  if (!sims || !sims.home || !script || (!script.total && !script.side && !script.flow && !(script.hit && script.hit.length) && !fades.length)) return null;
   const keep = [];
   const med = pid => { const o = sims.row[pid] * sims.n, v = Array.from(sims.a.subarray(o, o + sims.n)).sort((x, y) => x - y); return [o, v[Math.floor(sims.n / 2)]]; };
   const qr = script.flow === 'shootout' ? (script.qbs || []).filter(pid => sims.row[pid] != null).map(med) : [];
   // fades: the user's bust calls = games where each faded player finishes below his own median
   const fr = fades.map(pid => { const o = sims.row[pid] * sims.n, v = Array.from(sims.a.subarray(o, o + sims.n)).sort((x, y) => x - y); return [o, v[Math.floor(sims.n / 2)]]; });
-  // hit: a player's good games = at or above his own median across all sims
-  let hr = null, hmed = 0;
-  if (script.hit && sims.row[script.hit] != null) {
-    hr = sims.row[script.hit] * sims.n;
-    const v = Array.from(sims.a.subarray(hr, hr + sims.n)).sort((x, y) => x - y); hmed = v[Math.floor(sims.n / 2)];
+  // hit: the players the user likes have a good game together = their combined score is at or
+  // above the median of that combined score (one player: at or above his own median)
+  const hits = [].concat(script.hit || []).filter(pid => sims.row[pid] != null).map(pid => sims.row[pid] * sims.n);
+  let hsum = null, hmed = 0;
+  if (hits.length) {
+    hsum = new Int32Array(sims.n); for (const o of hits) for (let i = 0; i < sims.n; i++) hsum[i] += sims.a[o + i];
+    hmed = Array.from(hsum).sort((x, y) => x - y)[Math.floor(sims.n / 2)];
   }
   for (let i = 0; i < sims.n; i++) {
     const h = sims.home[i], a = sims.away[i], tot = h + a, mar = h - a; // home margin
@@ -151,7 +153,7 @@ function condition(sims, script, game) {
     if (script.flow === 'shootout' && (!(tot > game.total) || qr.some(([o, m]) => !(sims.a[o + i] >= m)))) continue;
     // grind: points are scarce, the game stays under and neither offense runs past its number
     if (script.flow === 'grind' && !(tot < game.total && h <= game.implied_home + 3 && a <= game.implied_away + 3)) continue;
-    if (hr != null && !(sims.a[hr + i] >= hmed)) continue;
+    if (hsum && !(hsum[i] >= hmed)) continue;
     if (fr.some(([o, m]) => !(sims.a[o + i] < m))) continue;
     keep.push(i);
   }

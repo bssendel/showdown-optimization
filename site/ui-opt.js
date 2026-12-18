@@ -36,10 +36,11 @@ function onGame() {
   const none = priced < 6;
   for (const id of ['q-none', 'a-none']) $(id).hidden = !none;
   for (const id of ['q-body', 'a-body']) $(id).hidden = none;
-  Q = Object.assign({ total: '', side: '', flow: '', hit: '', fades: [], fadeDone: false, cpts: [], n: '' }, store.get('sd-q-' + g) || {});
+  Q = Object.assign({ total: '', side: '', flow: '', likes: [], fades: [], fadeDone: false, cpts: [], n: '' }, store.get('sd-q-' + g) || {});
+  if (Q.hit && !(Q.likes || []).length) Q.likes = [Q.hit]; delete Q.hit;
   Q.flow = ''; // game-flow question removed from Quick build
   Q.fades = (Q.fades || []).filter(pid => P.some(p => p.pid === pid));
-  if (Q.hit && !P.some(p => p.pid === Q.hit)) Q.hit = '';
+  Q.likes = (Q.likes || []).filter(pid => P.some(p => p.pid === pid));
   Q.cpts = Q.cpts.filter(pid => P.some(p => p.pid === pid && p.flex));
   renderAdv(); if (!none) renderQuick(); $('results').innerHTML = '';
   loadSims(g).then(() => { if (!none && SD.game() === g) renderQuick(); });
@@ -93,14 +94,14 @@ async function run(settings, btn) {
 }
 
 // ---------------------------------------------------------------- quick build (guided questions)
-let Q = { total: '', side: '', flow: '', hit: '', fades: [], fadeDone: false, cpts: [], n: '' };
+let Q = { total: '', side: '', flow: '', likes: [], fades: [], fadeDone: false, cpts: [], n: '' };
 const fmtSp = v => v > 0 ? '+' + v : v < 0 ? '−' + (-v) : 'PK';
 // conditioned per-player stats for the user's current picks (null when nothing picked or sims not loaded)
 function live(withHit) {
   if (!sims || simsFor !== SD.game()) return null;
   const g = SD.D().games.find(x => x.game_id === SD.game());
-  const sc = { total: Q.total, side: Q.side, flow: Q.flow, hit: withHit ? Q.hit : '', fades: Q.fades, qbs: qbs() };
-  if (!sc.total && !sc.side && !sc.flow && !sc.hit && !sc.fades.length) return null;
+  const sc = { total: Q.total, side: Q.side, flow: Q.flow, hit: withHit ? Q.likes : [], fades: Q.fades, qbs: qbs() };
+  if (!sc.total && !sc.side && !sc.flow && !sc.hit.length && !sc.fades.length) return null;
   const cs = OPT.condition(sims, sc, g);
   return cs && cs.n >= 100 ? { cs, st: OPT.playerStats(cs) } : { cs, st: null };
 }
@@ -116,15 +117,15 @@ function renderQuick() {
   const pool = P.filter(p => ok(p) && !Q.fades.includes(p.pid)).sort((a, b) => you(L1, b).med - you(L1, a).med);
   const top = P.filter(p => ok(p) && p.pos !== 'DST' && p.pos !== 'K').sort((a, b) => b.flex - a.flex);
   const tier = top.filter(p => p.flex >= 7000).length >= 4 ? top.filter(p => p.flex >= 7000).slice(0, 10) : top.slice(0, 6);
-  const catchers = P.filter(p => ok(p) && /WR|TE/.test(p.pos) && p.med >= 2).sort((a, b) => you(L0, b).med - you(L0, a).med);
+  const catchers = P.filter(p => ok(p) && /^(RB|WR|TE)$/.test(p.pos) && p.med >= 1.5).sort((a, b) => you(L0, b).med - you(L0, a).med);
   $('q-body').innerHTML = `<div class="qwrap"><div>
   <ol class="qs">
    <li><h3>Lean on the total</h3><div class="picks">${opt('total', 'over', 'Over ' + g.total, 'Points for both sides')}${opt('total', 'under', 'Under ' + g.total, 'Defenses, kickers, the run game')}</div></li>
    <li><h3>Which side of the spread do you like?</h3><div class="picks">${opt('side', g.away, g.away + ' ' + fmtSp(awaySp), g.implied_away + ' implied')}${opt('side', g.home, g.home + ' ' + fmtSp(homeSp), g.implied_home + ' implied')}</div></li>
-   <li><h3>Pick your favorite pass catcher</h3>
-    <div class="cgrid">${catchers.map(p => `<button type="button" class="pick cap" data-k="hit" data-v="${esc(p.pid)}" aria-pressed="${Q.hit === p.pid}"><b>${esc(p.name)}</b><span>${esc(p.pos)} ${esc(p.team)} · ${money(p.flex)}</span>${line(L0, p, 1)}</button>`).join('')}</div></li>
+   <li><h3>Pick up to 3 skill players you like <span class="sub">(RB, WR or TE · ${Q.likes.length} of 3)</span></h3>
+    <div class="cgrid">${catchers.map(p => `<button type="button" class="cap like" data-like="${esc(p.pid)}" aria-pressed="${Q.likes.includes(p.pid)}"><b>${esc(p.name)}</b><span>${esc(p.pos)} ${esc(p.team)} · ${money(p.flex)}</span>${line(L0, p, 1)}</button>`).join('')}</div></li>
    <li><h3>Any fades in the upper salary tier? <span class="sub">(pick 1 or 2, or none)</span></h3>
-    <div class="cgrid">${tier.filter(p => p.pid !== Q.hit).map(p => `<button type="button" class="cap fade" data-fade="${esc(p.pid)}" aria-pressed="${Q.fades.includes(p.pid)}"><b>${esc(p.name)}</b><span>${esc(p.pos)} ${esc(p.team)} · ${money(p.flex)}</span>${line(L0, p, 1)}</button>`).join('')}
+    <div class="cgrid">${tier.filter(p => !Q.likes.includes(p.pid)).map(p => `<button type="button" class="cap fade" data-fade="${esc(p.pid)}" aria-pressed="${Q.fades.includes(p.pid)}"><b>${esc(p.name)}</b><span>${esc(p.pos)} ${esc(p.team)} · ${money(p.flex)}</span>${line(L0, p, 1)}</button>`).join('')}
     <button type="button" class="cap nofade" data-nofade="1" aria-pressed="${Q.fadeDone && !Q.fades.length}"><b>No fades</b><span>Play everyone on their merits</span></button></div></li>
    <li><h3>Pick your 3 favorite captains <span class="sub">(${Q.cpts.length} of 3)</span></h3>
     <div class="cgrid">${pool.map(p => `<button type="button" class="cap" data-pid="${esc(p.pid)}" aria-pressed="${Q.cpts.includes(p.pid)}"><b>${esc(p.name)}</b><span>${esc(p.pos)} ${esc(p.team)} · CPT ${money(p.cpt)}</span>${line(L1, p, 1.5)}</button>`).join('')}</div></li>
@@ -133,7 +134,7 @@ function renderQuick() {
     <label class="nin">Or any number, 5 to 150<input id="q-n" type="number" min="5" max="150" inputmode="numeric" value="${esc(Q.n)}"></label></div></li>
   </ol>
   <div class="ctl"><button class="go" id="q-go" type="button"${ready() && (!L1 || L1.st) ? '' : ' disabled'}>${Q.n ? `Build my ${+Q.n} lineups` : 'Build my lineups'}</button>
-  <span class="sub" id="q-need">${ready() ? 'Built only from the simulated games where your total and spread picks hit, using the projections on the right. Your pass catcher is in at least 60% of lineups, your fades in at most 15%, and each captain leads about a third.' + (Q.flow === 'grind' ? ' Grind: every lineup has a kicker or defense, or else a running back from each team, and is ranked by its simulated median, not its ceiling.' : '') : `Answer all six to build (${missing().join(', ')} left).`}</span></div>
+  <span class="sub" id="q-need">${ready() ? 'Built only from the simulated games where your total and spread picks hit, using the projections on the right. Each player you like is in at least half the lineups, your fades in at most 15%, and each captain leads about a third.' + (Q.flow === 'grind' ? ' Grind: every lineup has a kicker or defense, or else a running back from each team, and is ranked by its simulated median, not its ceiling.' : '') : `Answer all six to build (${missing().join(', ')} left).`}</span></div>
   </div><aside class="live" id="q-live">${livePanel(g, L1)}</aside></div>
   <div id="q-said"></div>`;
 }
@@ -160,18 +161,18 @@ function livePanel(g, L) {
   <div class="lt"><table><thead><tr><th>Player</th><th title="Middle outcome in the games that match your picks">Median</th><th title="Change in median from your picks">+/−</th><th title="90th-percentile outcome in the games that match your picks">Ceiling</th><th title="Change in ceiling from your picks">+/−</th></tr></thead><tbody>${rows.map(({ p, y }) => `<tr><td>${esc(p.name)} <span class="sub">${esc(p.pos)}</span></td><td><b>${f1(y.med)}</b></td><td>${dl(y.med, p.med) || '<span class="sub">–</span>'}</td><td>${f1(y.ceil)}</td><td>${dl(y.ceil, p.ceil) || '<span class="sub">–</span>'}</td></tr>`).join('')}</tbody></table></div>
   <p class="sub">+/− compares each number with the baseline projection before your picks.</p>`;
 }
-const missing = () => [['total', 'total'], ['side', 'spread'], ['hit', 'pass catcher']].filter(([k]) => !Q[k]).map(([, t]) => t)
+const missing = () => [['total', 'total'], ['side', 'spread']].filter(([k]) => !Q[k]).map(([, t]) => t).concat(Q.likes.length ? [] : ['players you like'])
   .concat(Q.fadeDone ? [] : ['fades'], Q.cpts.length === 3 ? [] : ['captains'], Q.n ? [] : ['lineup count']);
 const ready = () => !missing().length;
 // each team's main quarterback (highest projection) for the shootout definition
 function qbs() { const out = []; for (const t of new Set(P.map(p => p.team))) { const q = P.filter(p => p.team === t && p.pos === 'QB').sort((a, b) => b.med - a.med)[0]; if (q) out.push(q.pid); } return out; }
 function quickSettings() {
   const S2 = Object.assign(OPT.defaults(), { n: Math.max(5, Math.min(150, +Q.n || 20)), objective: 'sim', randomness: 10, minUnique: 2, maxExpAll: 0.75,
-    script: { total: Q.total, side: Q.side, flow: Q.flow, hit: Q.hit, fades: Q.fades.slice(), qbs: qbs() }, cptOnly: Q.cpts.slice(), cptMax: {}, minExp: {}, maxExp: {} });
+    script: { total: Q.total, side: Q.side, flow: Q.flow, hit: Q.likes.slice(), fades: Q.fades.slice(), qbs: qbs() }, cptOnly: Q.cpts.slice(), cptMax: {}, minExp: {}, maxExp: {} });
   for (const pid of Q.fades) S2.maxExp[pid] = 0.15;
   if (Q.flow === 'grind') { S2.objective = 'simmed'; S2.grindRule = true; } // floor; K/DST or an RB from each team // "not much of": at most 15% of lineups
   for (const pid of Q.cpts) S2.cptMax[pid] = 0.4;
-  S2.minExp[Q.hit] = 0.6;
+  for (const pid of Q.likes) S2.minExp[pid] = Q.likes.length === 1 ? 0.6 : 0.5;
   return S2;
 }
 function quick() {
@@ -188,7 +189,12 @@ function quickClick(e) {
     if (i >= 0) Q.fades.splice(i, 1); else if (Q.fades.length < 2) Q.fades.push(pid); else return;
     Q.fadeDone = Q.fades.length > 0; Q.cpts = Q.cpts.filter(c => !Q.fades.includes(c));
   }
-  else if (b && b.classList.contains('pick')) { Q[b.dataset.k] = b.dataset.v; if (b.dataset.k === 'hit') Q.fades = Q.fades.filter(f => f !== Q.hit); }
+  else if (b && b.dataset.like) {
+    const pid = b.dataset.like, i = Q.likes.indexOf(pid);
+    if (i >= 0) Q.likes.splice(i, 1); else if (Q.likes.length < 3) Q.likes.push(pid); else return;
+    Q.fades = Q.fades.filter(f => !Q.likes.includes(f));
+  }
+  else if (b && b.classList.contains('pick')) Q[b.dataset.k] = b.dataset.v;
   else if (b) { const pid = b.dataset.pid, i = Q.cpts.indexOf(pid); if (i >= 0) Q.cpts.splice(i, 1); else if (Q.cpts.length < 3) Q.cpts.push(pid); else return; }
   else if (e.target.id === 'q-go') return quick();
   else return;
