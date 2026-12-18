@@ -1,4 +1,4 @@
-# NFL showdown projections
+# Showdown Sim
 
 DraftKings showdown (single-game) projections for every island game (TNF, Saturday,
 SNF, MNF, holiday games): median and 90th-percentile ceiling for every player, in the
