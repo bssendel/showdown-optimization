@@ -117,12 +117,12 @@ function renderQuick() {
   const pool = P.filter(p => ok(p) && !Q.fades.includes(p.pid)).sort((a, b) => you(L1, b).med - you(L1, a).med);
   const top = P.filter(p => ok(p) && p.pos !== 'DST' && p.pos !== 'K').sort((a, b) => b.flex - a.flex);
   const tier = top.filter(p => p.flex >= 7000).length >= 4 ? top.filter(p => p.flex >= 7000).slice(0, 10) : top.slice(0, 6);
-  const catchers = P.filter(p => ok(p) && /^(RB|WR|TE)$/.test(p.pos) && p.med >= 1.5).sort((a, b) => you(L0, b).med - you(L0, a).med);
+  const catchers = P.filter(p => ok(p) && /^(QB|RB|WR|TE)$/.test(p.pos) && p.med >= 1.5).sort((a, b) => you(L0, b).med - you(L0, a).med);
   $('q-body').innerHTML = `<div class="qwrap"><div>
   <ol class="qs">
    <li><h3>Lean on the total</h3><div class="picks">${opt('total', 'over', 'Over ' + g.total, 'Points for both sides')}${opt('total', 'under', 'Under ' + g.total, 'Defenses, kickers, the run game')}</div></li>
    <li><h3>Which side of the spread do you like?</h3><div class="picks">${opt('side', g.away, g.away + ' ' + fmtSp(awaySp), g.implied_away + ' implied')}${opt('side', g.home, g.home + ' ' + fmtSp(homeSp), g.implied_home + ' implied')}</div></li>
-   <li><h3>Pick up to 3 skill players you like <span class="sub">(RB, WR or TE · ${Q.likes.length} of 3)</span></h3>
+   <li><h3>Pick up to 3 skill players you like <span class="sub">(QB, RB, WR or TE · ${Q.likes.length} of 3)</span></h3>
     <div class="cgrid">${catchers.map(p => `<button type="button" class="cap like" data-like="${esc(p.pid)}" aria-pressed="${Q.likes.includes(p.pid)}"><b>${esc(p.name)}</b><span>${esc(p.pos)} ${esc(p.team)} · ${money(p.flex)}</span>${line(L0, p, 1)}</button>`).join('')}</div></li>
    <li><h3>Any fades in the upper salary tier? <span class="sub">(pick 1 or 2, or none)</span></h3>
     <div class="cgrid">${tier.filter(p => !Q.likes.includes(p.pid)).map(p => `<button type="button" class="cap fade" data-fade="${esc(p.pid)}" aria-pressed="${Q.fades.includes(p.pid)}"><b>${esc(p.name)}</b><span>${esc(p.pos)} ${esc(p.team)} · ${money(p.flex)}</span>${line(L0, p, 1)}</button>`).join('')}
