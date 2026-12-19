@@ -50,6 +50,12 @@ The engine enumerates every valid 1 CPT + 5 FLEX lineup with branch-and-bound, k
 them against 16,000 correlated game sims (optionally only the ones matching the game script) (`site/sims/*.json`, written by the build), then picks lineups
 greedily under exposure and uniqueness limits. Each lineup card is labelled with its build style: players from the captain's team (captain included) - players from the other team, e.g. 4-2; a summary of styles sits above the cards. "Copy DK upload CSV" gives DraftKings' bulk upload format.
 
+## Stacking rules (Quick build always; Optimizer checkbox)
+1. QB captain: at least 80% of those lineups have 2+ of his own pass catchers (WR, TE or RB) in the flex.
+2. WR/TE captain: at least 80% of those lineups have his QB in the flex.
+3. RB captain in a 5-1: at least 50% of those lineups have his team's DST in the flex.
+4. WR/TE captain: every lineup has at most 1 other WR/TE from his team in the flex (RBs don't count).
+
 ## Salaries
 The build pulls DraftKings showdown salaries automatically (`pipeline/fetch_dk_salaries.py`) and the site preloads them.
 

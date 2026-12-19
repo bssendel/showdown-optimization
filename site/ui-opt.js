@@ -170,6 +170,7 @@ function quickSettings() {
   const S2 = Object.assign(OPT.defaults(), { n: Math.max(5, Math.min(150, +Q.n || 20)), objective: 'sim', randomness: 10, minUnique: 2, maxExpAll: 0.75,
     script: { total: Q.total, side: Q.side, flow: Q.flow, hit: Q.likes.slice(), fades: Q.fades.slice(), qbs: qbs() }, cptOnly: Q.cpts.slice(), cptMax: {}, minExp: {}, maxExp: {} });
   for (const pid of Q.fades) S2.maxExp[pid] = 0.15;
+  S2.stackRules = true; // Bryan's if/then stacking rules
   if (Q.flow === 'grind') { S2.objective = 'simmed'; S2.grindRule = true; } // floor; K/DST or an RB from each team // "not much of": at most 15% of lineups
   for (const pid of Q.cpts) S2.cptMax[pid] = 0.4;
   for (const pid of Q.likes) S2.minExp[pid] = Q.likes.length === 1 ? 0.6 : 0.5;
@@ -221,6 +222,7 @@ function renderAdv() {
   <fieldset><legend>Rules</legend>
    <label class="ck"><input type="checkbox" id="o-qbs"${S.qbStack ? ' checked' : ''}>Captain QB needs one of his pass catchers</label>
    <label class="ck"><input type="checkbox" id="o-dst"${S.noOppDst ? ' checked' : ''}>No defense against the captain</label>
+   <label class="ck"><input type="checkbox" id="o-stk"${S.stackRules ? ' checked' : ''}>Stacking rules (QB, pass-catcher and RB captains)</label>
    <label class="ck"><input type="checkbox" id="o-grd"${S.grindRule ? ' checked' : ''}>Kicker or defense, or else an RB from each team</label>
   </fieldset>
   <fieldset><legend>Game script</legend>
@@ -252,7 +254,7 @@ function readAdv(e) {
   const map = { 'o-n': () => S.n = Math.max(1, Math.min(150, num(v, 20))), 'o-obj': () => { S.objective = v; $('o-bl-w').hidden = v !== 'blend'; },
     'o-bl': () => S.blend = num(v, 50) / 100, 'o-rnd': () => S.randomness = num(v, 0), 'o-uni': () => S.minUnique = num(v, 1),
     'o-exp': () => S.maxExpAll = num(v, 100) / 100, 'o-mins': () => S.minSal = num(v, 0), 'o-maxs': () => S.maxSal = num(v, 50000),
-    'o-mpt': () => S.maxPerTeam = +v, 'o-tot': () => S.script.total = v, 'o-side': () => S.script.side = v, 'o-flow': () => { S.script.flow = v; S.script.qbs = qbs(); }, 'o-hit': () => S.script.hit = v, 'o-qbs': () => S.qbStack = t.checked, 'o-grd': () => S.grindRule = t.checked, 'o-dst': () => S.noOppDst = t.checked };
+    'o-mpt': () => S.maxPerTeam = +v, 'o-tot': () => S.script.total = v, 'o-side': () => S.script.side = v, 'o-flow': () => { S.script.flow = v; S.script.qbs = qbs(); }, 'o-hit': () => S.script.hit = v, 'o-qbs': () => S.qbStack = t.checked, 'o-grd': () => S.grindRule = t.checked, 'o-stk': () => S.stackRules = t.checked, 'o-dst': () => S.noOppDst = t.checked };
   if (map[t.id]) map[t.id]();
   else if (t.dataset.cpos) S.cptPos[t.dataset.cpos] = t.checked;
   else if (t.dataset.f) {

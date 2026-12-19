@@ -34,6 +34,8 @@ function lineupOk(c, F, S, teams) {
   for (const t in tc) if (tc[t] > S.maxPerTeam) return false;
   for (const pid in S.locks) if (S.locks[pid] === 'any' && !all.some(p => p.pid === pid)) return false;
   if (S.qbStack && c.pos === 'QB' && !F.some(p => p.team === c.team && /WR|TE|RB/.test(p.pos))) return false;
+  // stacking rule 4: a pass-catcher captain has at most 1 fellow WR/TE teammate in the flex
+  if (S.stackRules && /^(WR|TE)$/.test(c.pos) && F.filter(p => p.team === c.team && /^(WR|TE)$/.test(p.pos)).length > 1) return false;
   // grind rule: a kicker or defense, or else one running back from each team
   if (S.grindRule && !all.some(p => p.pos === 'K' || p.pos === 'DST')) {
     const rbTeams = new Set(all.filter(p => p.pos === 'RB').map(p => p.team));
@@ -187,6 +189,14 @@ function optimize(P, S, sims, seed, game) {
   let cands = scoreAll(enumerate(P, S), S, sims), total = cands.length, refills = 0;
   if (!cands.length) return { lineups: [], msg: 'No valid lineup fits these rules. Loosen locks, salary or stacking rules.' };
   const rng = mulberry(seed || 1), out = [], cnt = {}, N = S.n;
+  // stacking rules 1-3 are shares of a lineup type: [type, satisfies, minimum share]
+  const RULES = [
+    [L => L.c.pos === 'QB', L => L.F.filter(p => p.team === L.c.team && /^(WR|TE|RB)$/.test(p.pos)).length >= 2, 0.8],
+    [L => /^(WR|TE)$/.test(L.c.pos), L => L.F.some(p => p.team === L.c.team && p.pos === 'QB'), 0.8],
+    [L => L.c.pos === 'RB' && L.F.filter(p => p.team === L.c.team).length === 4, L => L.F.some(p => p.team === L.c.team && p.pos === 'DST'), 0.5],
+  ];
+  const rt = RULES.map(() => ({ tot: 0, miss: 0 }));
+  const ruleOk = L => !S.stackRules || RULES.every(([is, sat, sh], k) => !is(L) || sat(L) || rt[k].miss + 1 <= (1 - sh) * (rt[k].tot + 1) + 1e-9);
   const cpc = {}, capC = pid => S.cptMax && S.cptMax[pid] != null ? Math.ceil(S.cptMax[pid] * N - 1e-9) : Infinity;
   const cap = pid => Math.floor(((S.maxExp[pid] != null ? S.maxExp[pid] : S.maxExpAll)) * N + 1e-9);
   const ids = L => [L.c.pid, ...L.F.map(p => p.pid)];
@@ -200,6 +210,7 @@ function optimize(P, S, sims, seed, game) {
       if (id.some(pid => (cnt[pid] || 0) + 1 > cap(pid))) continue;
       if ((cpc[L.c.pid] || 0) + 1 > capC(L.c.pid)) continue;
       if (must.some(pid => !id.includes(pid))) continue;
+      if (!ruleOk(L)) continue;
       if (out.some(M => { const mi = ids(M); const shared = id.filter(x => mi.includes(x)).length; return 6 - shared + (shared === 6 && M.c.pid !== L.c.pid ? 1 : 0) < S.minUnique; })) continue;
       let sc = L.score;
       if (S.randomness > 0) sc += 1.5 * L.c.v * noise[L.c.pid] + L.F.reduce((a, p) => a + p.v * noise[p.pid], 0);
@@ -217,6 +228,7 @@ function optimize(P, S, sims, seed, game) {
       cands = cands.concat(more); continue;
     }
     if (!best) break;
+    if (S.stackRules) RULES.forEach(([is, sat], k) => { if (is(best)) { rt[k].tot++; if (!sat(best)) rt[k].miss++; } });
     out.push(best); for (const pid of ids(best)) cnt[pid] = (cnt[pid] || 0) + 1; cpc[best.c.pid] = (cpc[best.c.pid] || 0) + 1;
   }
   for (const L of out) if (!L.sim && sims) L.sim = simScores(L, sims);
